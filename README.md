@@ -1,0 +1,60 @@
+# Portal de Comunicação · IPJC
+
+Portal pessoal para planejar e acompanhar as redes sociais da Igreja Presbiteriana em Jardim Camburi (Instagram, Facebook, YouTube e Spotify).
+
+## O que tem
+
+- **Painel**: o que sai nesta semana, eventos da agenda que ainda não têm divulgação, demandas vencidas ou com informação faltando, datas dos próximos 30 dias e lembrete para registrar as métricas do mês.
+- **Calendário editorial**: grade ou lista do mês, com posts, programação da igreja, datas comemorativas e campanhas em camadas que você liga e desliga.
+- **Programação da igreja**: a agenda de 2027 já importada, com filtros por ministério e avisos de datas a conferir.
+- **Demandas**: briefing padronizado por tipo de pedido, lista do que falta saber, checklist de produção e um botão que gera a mensagem de WhatsApp pedindo as informações que faltam.
+- **Publicações e legendas**: o histórico do que foi publicado, com busca nas legendas para reaproveitar textos.
+- **Datas comemorativas**: o calendário oficial da IPB, as datas cristãs móveis, as campanhas de conscientização de cada mês e datas civis, com uma ideia de conteúdo para cada uma. As datas são calculadas para qualquer ano.
+- **Métricas**: números mensais por rede, análise do que deu certo ou não, e importação do CSV do Meta Business Suite.
+- **Relatórios**: relatório mensal de métricas e relatório para o Conselho, prontos para salvar em PDF ou copiar como texto.
+- **Checklists e marca**: revisor de legenda com as regras do manual (sem emojis, referência bíblica por extenso etc.), checklist antes de publicar e consulta rápida de cores e fontes.
+
+## Como a senha protege os dados
+
+O repositório precisa ser **público** para o GitHub Pages funcionar no plano gratuito. Por isso os dados **não ficam em texto aberto**: o arquivo `data/db.enc.json` é criptografado (AES-256-GCM, com a chave derivada da sua senha por PBKDF2). Quem abrir o repositório vê o código do portal e um arquivo ilegível. Sem a senha não há como ler, nem mesmo para você: se esquecer a senha, os dados não podem ser recuperados.
+
+## Publicar no GitHub (uma vez só)
+
+1. Crie um repositório **público** no GitHub, por exemplo `portal-ipjc`.
+2. Envie todos os arquivos desta pasta para ele: pelo site, em **Add file › Upload files**, arraste o conteúdo da pasta.
+3. No repositório, vá em **Settings › Pages**. Em *Source*, escolha **Deploy from a branch**, branch `main`, pasta `/ (root)`, e salve.
+4. Em 1 ou 2 minutos o portal estará em `https://SEU-USUARIO.github.io/portal-ipjc/`.
+
+## Primeiro acesso
+
+1. Entre com a **senha provisória** que te passei no chat.
+2. Em **Configurações › Sincronização com o GitHub**, preencha usuário, repositório e um token:
+   - GitHub › foto do perfil › **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
+   - *Repository access*: **Only select repositories** › `portal-ipjc`.
+   - *Permissions › Repository permissions › Contents*: **Read and write**.
+   - Copie o token, cole no portal e clique em **Testar conexão** e depois em **Salvar e sincronizar**.
+3. Ainda em Configurações, **troque a senha provisória** por uma senha forte só sua.
+
+O token fica salvo só no navegador daquele aparelho, cifrado com a sua senha. Em outro aparelho (celular, por exemplo), basta entrar com a senha e colar o token de novo uma vez.
+
+## Logo
+
+Para o logo aparecer no menu e nos relatórios, coloque no repositório:
+- `assets/logo.png`: versão colorida ou branca, horizontal (aparece no menu escuro e no cabeçalho dos relatórios). A versão branca fica melhor no menu.
+- `assets/logo-branco.png` (opcional): aparece na tela de senha.
+
+## Rotina sugerida
+
+- **Chegou um pedido** → *+ Demanda*. Se faltar informação, use *Pedir o que falta (WhatsApp)*.
+- **Planejamento do mês** → no Painel, *Eventos para divulgar* e *Datas dos próximos 30 dias*, depois *Planejar post*.
+- **Publicou** → mude o post para *Publicado*, cole a legenda final e o link.
+- **Início do mês** → *Métricas*: registre os números do mês anterior (ou importe o CSV do Meta Business Suite) e escreva o que funcionou e o que não funcionou. Depois gere o relatório.
+- **Reunião do Conselho** → *Relatórios › Relatório para o Conselho*, escolha o período e salve em PDF.
+
+## Pasta `ferramentas/`
+
+Scripts usados para montar os dados iniciais. Não são necessários para usar o portal.
+- `importar-agenda.mjs`: converte o texto da agenda anual em programações e avisa sobre dias da semana que não batem.
+- `criar-dados.mjs`: gera um `data/db.enc.json` novo e criptografado.
+
+Para a agenda de 2028, também dá para usar o botão **Programação da igreja › Importar agenda**: é só colar o texto.

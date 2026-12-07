@@ -1,0 +1,953 @@
+// Portal de Comunicação IPJC — telas e regras.
+(function () {
+  const { $, $$ } = UI;
+  const esc = U.esc;
+  let db = null;
+
+  // ================== CONSTANTES ==================
+  const STATUS_POST = ['Ideia', 'Em produção', 'Pronto', 'Agendado', 'Publicado', 'Cancelado'];
+  const STATUS_DEM = ['Nova', 'Aguardando informações', 'Em produção', 'Concluída', 'Cancelada'];
+  const ABERTAS = ['Nova', 'Aguardando informações', 'Em produção'];
+
+  const TIPOS = {
+    evento: { nome: 'Divulgação de evento / programação', prod: ['Arte de divulgação (feed)', 'Versão para stories', 'Lembrete na véspera ou no dia', 'Combinar cobertura do evento'] },
+    aviso: { nome: 'Aviso / comunicado', prod: ['Texto aprovado', 'Arte do aviso'] },
+    campanha: { nome: 'Campanha / série de posts', prod: ['Planejamento da série (quantos posts e datas)', 'Identidade visual da campanha', 'Todos os posts da série no calendário'] },
+    cobertura: { nome: 'Cobertura (fotos / vídeo)', prod: ['Responsável pelas fotos confirmado', 'Fotos selecionadas e tratadas', 'Autorização de imagem conferida (principalmente crianças)', 'Post de cobertura publicado'] },
+    video: { nome: 'Vídeo / Reels', prod: ['Roteiro aprovado', 'Gravação', 'Edição e legendas no vídeo', 'Capa do vídeo'] },
+    transmissao: { nome: 'Transmissão / culto no YouTube', prod: ['Thumbnail', 'Título e descrição no YouTube', 'Cortes para Reels/Shorts'] },
+    podcast: { nome: 'Episódio no Spotify (sermão / podcast)', prod: ['Áudio tratado', 'Capa do episódio', 'Título e descrição', 'Publicado no Spotify'] },
+    homenagem: { nome: 'Homenagem / data especial', prod: ['Fotos recebidas', 'Texto da homenagem revisado', 'Arte criada'] },
+    arte: { nome: 'Arte avulsa / outro', prod: ['Peça criada'] },
+  };
+  const PROD_GERAL = ['Briefing completo recebido', 'Peça segue o manual de marca (cores, Poppins / Source Serif 4, versão correta do logo)', 'Texto revisado (ortografia, nomes, datas e horários)', 'Versículo conferido, em itálico, com referência por extenso', 'Legenda escrita (sem emojis)', 'Publicado ou agendado em todas as redes pedidas', 'Solicitante avisado com o link'];
+
+  // Campos do briefing. obrig: true (todos) ou lista de tipos. tipos: em quais tipos o campo aparece (vazio = todos)
+  const CAMPOS_DEM = [
+    { k: 'titulo', l: 'Título da demanda', obrig: true, ph: 'Ex.: Divulgação do Retiro de Homens' },
+    { k: 'solicitante', l: 'Quem pediu', obrig: true },
+    { k: 'contato', l: 'Contato de quem pediu', ph: 'WhatsApp ou e-mail' },
+    { k: 'ministerio', l: 'Ministério / sociedade', t: 'select', obrig: true, opcoes: () => db.config.ministerios },
+    { k: 'ministerioOutro', l: 'Se "Outros", qual?', tipos: [] },
+    { k: 'objetivo', l: 'Objetivo: o que queremos que as pessoas façam?', t: 'area', rows: 2, obrig: true, ph: 'Ex.: que os homens se inscrevam até 20/02' },
+    { k: 'publico', l: 'Público', ph: 'Ex.: toda a igreja, adolescentes, visitantes' },
+    { k: 'dataEvento', l: 'Data do evento', t: 'date', tipos: ['evento', 'cobertura', 'transmissao', 'homenagem', 'campanha'], obrig: ['evento', 'cobertura', 'transmissao'] },
+    { k: 'dataEventoFim', l: 'Termina em (se durar mais de um dia)', t: 'date', tipos: ['evento', 'campanha'] },
+    { k: 'horaEvento', l: 'Horário', t: 'time', tipos: ['evento', 'cobertura', 'transmissao'], obrig: ['evento', 'cobertura', 'transmissao'] },
+    { k: 'local', l: 'Local', tipos: ['evento', 'cobertura'], obrig: ['evento', 'cobertura'], ph: 'Ex.: templo da IPJC, Praça Nilze Mendes' },
+    { k: 'endereco', l: 'Endereço completo (se fora do templo)', tipos: ['evento'] },
+    { k: 'valor', l: 'Valor (ou "gratuito")', tipos: ['evento'], obrig: ['evento'] },
+    { k: 'inscricao', l: 'Inscrição: como, onde e até quando', tipos: ['evento', 'campanha'] },
+    { k: 'convidado', l: 'Preletor / convidado (nome completo e título)', tipos: ['evento', 'transmissao', 'podcast', 'video'] },
+    { k: 'homenageado', l: 'Quem será homenageado', tipos: ['homenagem'], obrig: ['homenagem'] },
+    { k: 'prazoPublicacao', l: 'Precisa estar publicado até', t: 'date', obrig: true },
+    { k: 'redes', l: 'Onde publicar', t: 'multi', opcoes: () => db.config.redes },
+    { k: 'formatos', l: 'Formatos', t: 'multi', opcoes: () => db.config.formatos },
+    { k: 'textoBase', l: 'Informações que devem aparecer / texto-base', t: 'area', rows: 3 },
+    { k: 'versiculo', l: 'Versículo (com referência)', ph: 'Ex.: Romanos 12.2' },
+    { k: 'materiais', l: 'Materiais: fotos, logos, vídeos (onde estão?)', t: 'area', rows: 2 },
+    { k: 'autorizacaoImagem', l: 'Aparecem pessoas? Autorização de uso de imagem', t: 'select', opcoes: ['Não aparecem pessoas', 'Sim, autorização confirmada', 'Pendente'], obrig: ['cobertura'] },
+    { k: 'referencias', l: 'Referências / inspirações (links)' },
+    { k: 'contato_publico', l: 'Contato para dúvidas que pode aparecer no post', tipos: ['evento', 'campanha'] },
+    { k: 'obs', l: 'Observações', t: 'area', rows: 2 },
+  ];
+  const opc = (f) => (typeof f.opcoes === 'function' ? f.opcoes() : f.opcoes);
+  const camposDoTipo = (tipo) => CAMPOS_DEM.filter((f) => !f.tipos || !f.tipos.length || f.tipos.includes(tipo)).map((f) => ({ ...f, opcoes: f.opcoes ? opc(f) : undefined, obrig: f.obrig === true || (Array.isArray(f.obrig) && f.obrig.includes(tipo)) }));
+
+  const CAMPOS_POST_MET = [
+    { k: 'alcance', l: 'Alcance' }, { k: 'visualizacoes', l: 'Visualizações' }, { k: 'curtidas', l: 'Curtidas' },
+    { k: 'comentarios', l: 'Comentários' }, { k: 'compartilhamentos', l: 'Compartilhamentos' }, { k: 'salvamentos', l: 'Salvamentos' },
+  ];
+  const engaj = (p) => ['curtidas', 'comentarios', 'compartilhamentos', 'salvamentos'].reduce((s, k) => s + (Number(p.metricas?.[k]) || 0), 0);
+
+  const MET_REDES = {
+    Instagram: [['seguidores', 'Seguidores (fim do mês)'], ['novosSeguidores', 'Novos seguidores'], ['alcance', 'Contas alcançadas'], ['visualizacoes', 'Visualizações'], ['interacoes', 'Interações'], ['visitasPerfil', 'Visitas ao perfil'], ['cliquesLink', 'Cliques no link']],
+    Facebook: [['seguidores', 'Seguidores (fim do mês)'], ['novosSeguidores', 'Novos seguidores'], ['alcance', 'Alcance'], ['visualizacoes', 'Visualizações'], ['interacoes', 'Interações']],
+    YouTube: [['seguidores', 'Inscritos (fim do mês)'], ['novosSeguidores', 'Novos inscritos'], ['visualizacoes', 'Visualizações'], ['horas', 'Horas assistidas'], ['aoVivo', 'Pico de pessoas ao vivo']],
+    Spotify: [['seguidores', 'Seguidores (fim do mês)'], ['novosSeguidores', 'Novos seguidores'], ['reproducoes', 'Reproduções'], ['ouvintes', 'Ouvintes']],
+  };
+  const camposMet = (rede) => MET_REDES[rede] || [['seguidores', 'Seguidores (fim do mês)'], ['alcance', 'Alcance'], ['visualizacoes', 'Visualizações'], ['interacoes', 'Interações']];
+
+  // ================== HELPERS DE DADOS ==================
+  const salvar = (() => {
+    let t = null;
+    const fn = (msg) => { UI.status('Alterações pendentes…'); clearTimeout(t); t = setTimeout(() => { t = null; Store.salvar(msg); }, 1200); };
+    fn.pendente = () => !!t;
+    return fn;
+  })();
+  const nomeMin = (d) => (d.ministerio === 'Outros' && d.ministerioOutro ? d.ministerioOutro : d.ministerio) || '—';
+  const datasAno = (ano) => DATAS.doAno(ano, db.datasCustom, db.datasOcultas);
+  function datasNoDia(iso, ano = +iso.slice(0, 4)) { return datasAno(ano).filter((d) => !d.mensal && iso >= d.inicio && iso <= (d.fim || d.inicio)); }
+  function eventosNoDia(iso, rotina = false) { return db.eventos.filter((e) => (rotina || e.tipo !== 'rotina') && iso >= e.data && iso <= (e.fim || e.data)); }
+  const postsDoEvento = (id) => db.posts.filter((p) => p.eventoId === id && p.status !== 'Cancelado');
+  function pendenciasInfo(d) { return camposDoTipo(d.tipo).filter((f) => f.obrig).filter((f) => { const v = d[f.k]; return Array.isArray(v) ? !v.length : !v; }); }
+  function foraDoPrazo(d) { if (!d.prazoPublicacao || !d.criadoEm) return false; return U.difDias(d.criadoEm.slice(0, 10), d.prazoPublicacao) < db.config.prazoMinimoDias; }
+
+  function revisarTexto(t) {
+    const avisos = [];
+    if (!t) return avisos;
+    if (U.temEmoji(t)) avisos.push({ n: 'erro', m: 'Tem emoji. O manual de marca pede comunicação oficial sem emojis.' });
+    const girias = (t.match(/\b(galera|top|bora|hehe|kkk+|vcs?|pra vcs|tmj|blz|show de bola|demais!!)\b/gi) || []);
+    if (girias.length) avisos.push({ n: 'aviso', m: `Possíveis gírias ou abreviações: ${[...new Set(girias)].join(', ')}. O tom de voz pede "séria sem ser fria".` });
+    if (/!{2,}|\?{2,}/.test(t)) avisos.push({ n: 'aviso', m: 'Pontuação repetida (!! ou ??).' });
+    const abrev = t.match(/\b(Gn|Êx|Ex|Lv|Nm|Dt|Js|Jz|Rt|1Sm|2Sm|Sm|1Rs|2Rs|Rs|Cr|Ed|Ne|Et|Sl|Pv|Ec|Ct|Is|Jr|Lm|Ez|Dn|Os|Jl|Am|Ob|Mq|Na|Hc|Sf|Ag|Zc|Ml|Mt|Mc|Lc|At|Rm|1Co|2Co|Co|Gl|Ef|Fp|Cl|Ts|Tm|Tt|Fm|Hb|Tg|1Pe|2Pe|Pe|Jd|Ap)\.?\s?\d+[.:]\d+/g);
+    if (abrev) avisos.push({ n: 'aviso', m: `Referência bíblica abreviada (${[...new Set(abrev)].join(', ')}). O manual pede referência por extenso (ex.: Lucas 21.33).` });
+    const hashtags = (t.match(/#[\p{L}\d_]+/gu) || []).length;
+    if (hashtags > 30) avisos.push({ n: 'erro', m: `${hashtags} hashtags: o Instagram aceita no máximo 30.` });
+    if (t.length > 2200) avisos.push({ n: 'erro', m: `${t.length} caracteres: o Instagram aceita no máximo 2.200.` });
+    if (/(culto|evento|encontro|retiro|reunião|programação|convid)/i.test(t)) {
+      const falta = [];
+      if (!/\b\d{1,2}[\/.]\d{1,2}\b|\b\d{1,2} de [a-zç]+|domingo|segunda|terça|quarta|quinta|sexta|sábado|hoje|amanhã/i.test(t)) falta.push('dia');
+      if (!/\b\d{1,2}h(\d{2})?\b|\b\d{1,2}:\d{2}\b/i.test(t)) falta.push('horário');
+      if (!/templo|igreja|ipjc|local|rua|av\.|avenida|praça|quadra|online|on-line|youtube|sede|sítio|chácara/i.test(t)) falta.push('local');
+      if (falta.length) avisos.push({ n: 'aviso', m: `Parece um convite, mas não encontrei: ${falta.join(', ')}. O manual pede informações completas (dia, hora e local).` });
+    }
+    return avisos;
+  }
+  const avisosHTML = (av) => av.length ? `<ul class="avisos">${av.map((a) => `<li class="${a.n}">${esc(a.m)}</li>`).join('')}</ul>` : '<p class="ok-txt">Nenhum problema encontrado.</p>';
+
+  // ================== LAYOUT E ROTAS ==================
+  const ROTAS = {
+    painel: { nome: 'Painel', ic: '◧', f: vPainel },
+    calendario: { nome: 'Calendário editorial', ic: '▦', f: vCalendario },
+    programacao: { nome: 'Programação da igreja', ic: '⛪', f: vProgramacao },
+    demandas: { nome: 'Demandas', ic: '✎', f: vDemandas },
+    publicacoes: { nome: 'Publicações e legendas', ic: '❏', f: vPublicacoes },
+    datas: { nome: 'Datas comemorativas', ic: '✦', f: vDatas },
+    metricas: { nome: 'Métricas', ic: '▤', f: vMetricas },
+    relatorios: { nome: 'Relatórios', ic: '⎙', f: vRelatorios },
+    checklists: { nome: 'Checklists e marca', ic: '☑', f: vChecklists },
+    config: { nome: 'Configurações', ic: '⚙', f: vConfig },
+  };
+  const estado = { mes: U.hoje().slice(0, 7), camadas: { posts: true, eventos: true, rotina: false, ipb: true, crista: true, civil: true, campanha: true, igreja: true }, vistaCal: 'grade', filtros: {} };
+
+  function montar() {
+    document.body.innerHTML = `
+      <div class="app">
+        <aside class="lateral">
+          <div class="marca"><img src="assets/logo.png" alt="" onerror="this.remove()"><div><strong>IPJC</strong><span>Comunicação</span></div></div>
+          <nav>${Object.entries(ROTAS).map(([k, r]) => `<a href="#${k}" data-rota="${k}"><span class="ic" aria-hidden="true">${r.ic}</span>${r.nome}</a>`).join('')}</nav>
+          <div class="lateral-pe"><button class="link" data-acao="sair">Bloquear portal</button></div>
+        </aside>
+        <div class="principal">
+          <header class="topo"><button class="icone menu" data-acao="menu" aria-label="Menu">☰</button><h1 id="titulo"></h1><div id="status" class="status" aria-live="polite"></div>
+            <div class="acoes-topo"><button class="btn" data-acao="nova-demanda">+ Demanda</button><button class="btn prim" data-acao="novo-post">+ Post</button></div></header>
+          <main id="conteudo"></main>
+        </div>
+      </div>`;
+    window.addEventListener('hashchange', render);
+    document.addEventListener('click', onClick);
+    document.addEventListener('change', onChange);
+    document.addEventListener('input', onInput);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') UI.fechar(); });
+    window.addEventListener('beforeunload', (e) => { if (salvar.pendente()) { e.preventDefault(); e.returnValue = ''; } });
+    if (Store.pendente) UI.status('Há alterações salvas só neste aparelho. Abra Configurações para sincronizar.', 'aviso');
+    render();
+  }
+
+  function render() {
+    const [rota, arg] = (location.hash.slice(1) || 'painel').split('/');
+    const r = ROTAS[rota] || ROTAS.painel;
+    $$('.lateral nav a').forEach((a) => a.classList.toggle('ativo', a.dataset.rota === rota));
+    $('#titulo').textContent = r.nome;
+    document.body.classList.remove('menu-aberto');
+    $('#conteudo').innerHTML = r.f(arg);
+    $('#conteudo').scrollTop = 0;
+  }
+
+  // ================== PAINEL ==================
+  function vPainel() {
+    const hoje = U.hoje(), em7 = U.addDias(hoje, 7), em30 = U.addDias(hoje, 30), em45 = U.addDias(hoje, 45);
+    const abertas = db.demandas.filter((d) => ABERTAS.includes(d.status));
+    const atrasadas = abertas.filter((d) => d.prazoPublicacao && d.prazoPublicacao < hoje);
+    const semana = db.posts.filter((p) => p.data >= hoje && p.data <= em7 && p.status !== 'Cancelado').sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
+    const semDivulgacao = db.eventos.filter((e) => e.divulgar && e.data >= hoje && e.data <= em45 && !postsDoEvento(e.id).length && !db.demandas.some((d) => d.eventoId === e.id && d.status !== 'Cancelada'));
+    const ano = +hoje.slice(0, 4);
+    const proxDatas = [...datasAno(ano), ...datasAno(ano + 1)].filter((d) => !d.mensal && d.inicio >= hoje && d.inicio <= em30);
+    const campMes = datasAno(ano).filter((d) => d.mensal && d.inicio.slice(0, 7) === hoje.slice(0, 7));
+    const mesPassado = U.mesAnterior(hoje.slice(0, 7));
+    const semMetricas = !db.metricas.some((m) => m.mes === mesPassado);
+    const atrasoPub = db.posts.filter((p) => p.data < hoje && ['Ideia', 'Em produção', 'Pronto', 'Agendado'].includes(p.status));
+    const alertasAgenda = db.eventos.filter((e) => e.alerta);
+    const temas = db.temas.filter((t) => t.mes === +hoje.slice(5, 7) && t.ano === ano);
+
+    const kpi = (n, l, href, cls = '') => `<a class="kpi ${cls}" href="${href}"><strong>${n}</strong><span>${l}</span></a>`;
+    return `
+      ${temas.map((t) => `<div class="faixa-tema">${esc(t.tema)}</div>`).join('')}
+      <div class="kpis">
+        ${kpi(abertas.length, 'demandas abertas', '#demandas')}
+        ${kpi(atrasadas.length, 'demandas com prazo vencido', '#demandas', atrasadas.length ? 'alerta' : '')}
+        ${kpi(semana.length, 'posts nos próximos 7 dias', '#calendario')}
+        ${kpi(semDivulgacao.length, 'eventos sem divulgação (45 dias)', '#programacao', semDivulgacao.length ? 'atencao' : '')}
+      </div>
+      <div class="grade-2">
+        <section class="cartao"><h3>Próximos 7 dias</h3>${semana.length ? `<ul class="lista">${semana.map(itemPost).join('')}</ul>` : '<p class="mudo">Nenhum post planejado para esta semana.</p>'}</section>
+        <section class="cartao"><h3>Precisa da sua atenção</h3><ul class="lista pend">
+          ${semMetricas ? `<li><a href="#metricas/${mesPassado}">Registrar as métricas de ${U.nomeMes(mesPassado)}</a></li>` : ''}
+          ${atrasoPub.map((p) => `<li><button class="link" data-acao="editar-post" data-id="${p.id}">Post de ${U.fmt(p.data)} ainda está como "${esc(p.status)}": ${esc(p.titulo)}</button></li>`).join('')}
+          ${atrasadas.map((d) => `<li><a href="#demandas/${d.id}">Demanda vencida: ${esc(d.titulo)} (prazo ${U.fmt(d.prazoPublicacao)})</a></li>`).join('')}
+          ${abertas.filter((d) => pendenciasInfo(d).length).map((d) => `<li><a href="#demandas/${d.id}">Faltam informações em "${esc(d.titulo)}": ${pendenciasInfo(d).map((f) => esc(f.l.split(':')[0].toLowerCase())).join(', ')}</a></li>`).join('')}
+          ${alertasAgenda.length ? `<li><a href="#programacao">${alertasAgenda.length} itens da agenda com data a conferir</a></li>` : ''}
+        </ul></section>
+      </div>
+      <div class="grade-2">
+        <section class="cartao"><h3>Eventos para divulgar</h3>${semDivulgacao.length ? `<ul class="lista">${semDivulgacao.slice(0, 10).map((e) => `<li class="item"><span class="data">${U.fmt(e.data)} <small>${U.diaSemana(e.data)}</small></span><span class="txt">${esc(e.titulo)}<small>${esc(e.ministerio)}</small></span><button class="btn peq" data-acao="post-de-evento" data-id="${e.id}">Planejar post</button></li>`).join('')}</ul>${semDivulgacao.length > 10 ? `<p><a href="#programacao">Ver todos (${semDivulgacao.length})</a></p>` : ''}` : '<p class="mudo">Todos os eventos dos próximos 45 dias já têm post ou demanda.</p>'}</section>
+        <section class="cartao"><h3>Datas dos próximos 30 dias</h3>
+          ${campMes.length ? `<div class="campanhas">${campMes.map((c) => `<span class="camp" style="--c:${c.cor || '#C49A3C'}">${esc(c.nome)}</span>`).join('')}</div>` : ''}
+          ${proxDatas.length ? `<ul class="lista">${proxDatas.map((d) => `<li class="item"><span class="data">${U.fmt(d.inicio)} <small>${U.diaSemana(d.inicio)}</small></span><span class="txt">${esc(d.nome)}<small>${DATAS.CATEGORIAS[d.cat]?.nome || ''}</small></span><button class="btn peq" data-acao="post-de-data" data-id="${d.id}" data-data="${d.inicio}">Planejar post</button></li>`).join('')}</ul>` : '<p class="mudo">Nenhuma data nos próximos 30 dias.</p>'}
+        </section>
+      </div>`;
+  }
+  function itemPost(p) {
+    return `<li class="item"><span class="data">${U.fmt(p.data)} <small>${U.diaSemana(p.data)}${p.hora ? ' ' + esc(p.hora) : ''}</small></span>
+      <span class="txt"><button class="link" data-acao="editar-post" data-id="${p.id}">${esc(p.titulo || '(sem título)')}</button><small>${esc((p.redes || []).join(', '))}${p.formato ? ' · ' + esc(p.formato) : ''}</small></span>${UI.chip(p.status, UI.statusClasse(p.status))}</li>`;
+  }
+
+  // ================== CALENDÁRIO ==================
+  function vCalendario(arg) {
+    if (arg && /^\d{4}-\d{2}$/.test(arg)) estado.mes = arg;
+    const ym = estado.mes, [a, m] = ym.split('-').map(Number);
+    const c = estado.camadas;
+    const prim = new Date(a, m - 1, 1), dias = new Date(a, m, 0).getDate(), ini = prim.getDay();
+    const campanhas = c.campanha ? datasAno(a).filter((d) => d.mensal && d.inicio.slice(0, 7) === ym) : [];
+    const tema = db.temas.find((t) => t.ano === a && t.mes === m);
+    const camadas = [['posts', 'Posts'], ['eventos', 'Programação'], ['rotina', 'Rotina semanal'], ['ipb', 'IPB'], ['crista', 'Cristãs'], ['civil', 'Civis'], ['igreja', 'IPJC'], ['campanha', 'Campanhas']];
+    const conteudoDia = (iso) => {
+      const itens = [];
+      for (const d of datasNoDia(iso)) if (c[d.cat]) itens.push(`<div class="ev data-c cat-${d.cat}" title="${esc(d.nome)}">${esc(d.nome)}</div>`);
+      if (c.eventos || c.rotina) for (const e of eventosNoDia(iso, c.rotina)) { if (e.tipo === 'rotina' && !c.rotina) continue; if (e.tipo !== 'rotina' && !c.eventos) continue; itens.push(`<div class="ev evt tipo-${e.tipo}" title="${esc(e.titulo)}">${e.hora ? `<b>${esc(e.hora)}</b> ` : ''}${esc(e.titulo.replace(/^\d{1,2}h\d{0,2}( às ?\d{1,2}h\d{0,2})? – /, ''))}</div>`); }
+      if (c.posts) for (const p of db.posts.filter((p) => p.data === iso)) itens.push(`<button class="ev post ${UI.statusClasse(p.status)}" data-acao="editar-post" data-id="${p.id}" title="${esc(p.status)}: ${esc(p.titulo)}">${esc(p.titulo || '(sem título)')}<small>${esc((p.redes || []).map((r) => r.slice(0, 2)).join(' '))} · ${esc(p.status)}</small></button>`);
+      return itens.join('');
+    };
+    let corpo = '';
+    if (estado.vistaCal === 'grade') {
+      let cel = '';
+      for (let i = 0; i < ini; i++) cel += '<div class="dia fora"></div>';
+      for (let d = 1; d <= dias; d++) {
+        const iso = `${ym}-${String(d).padStart(2, '0')}`;
+        cel += `<div class="dia${iso === U.hoje() ? ' hoje' : ''}" data-acao="abrir-dia" data-data="${iso}"><span class="num">${d}</span>${conteudoDia(iso)}</div>`;
+      }
+      corpo = `<div class="cal"><div class="cal-sem">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((s) => `<div>${s}</div>`).join('')}</div><div class="cal-grade">${cel}</div></div>`;
+    } else {
+      let linhas = '';
+      for (let d = 1; d <= dias; d++) {
+        const iso = `${ym}-${String(d).padStart(2, '0')}`, html = conteudoDia(iso);
+        if (html) linhas += `<div class="cal-lista-dia${iso === U.hoje() ? ' hoje' : ''}"><div class="cl-data" data-acao="abrir-dia" data-data="${iso}"><strong>${d}</strong><span>${U.diaSemana(iso)}</span></div><div class="cl-itens">${html}</div></div>`;
+      }
+      corpo = `<div class="cal-lista">${linhas || '<p class="mudo">Nada neste mês com os filtros atuais.</p>'}</div>`;
+    }
+    const posts = db.posts.filter((p) => p.data?.startsWith(ym));
+    const porStatus = STATUS_POST.map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, n]) => n);
+    return `
+      <div class="barra">
+        <div class="nav-mes"><button class="btn" data-acao="mes" data-ir="${U.mesAnterior(ym)}" aria-label="Mês anterior">‹</button><h2>${U.nomeMesCap(ym)}</h2><button class="btn" data-acao="mes" data-ir="${U.mesSeguinte(ym)}" aria-label="Próximo mês">›</button><button class="btn" data-acao="mes" data-ir="${U.hoje().slice(0, 7)}">Hoje</button></div>
+        <div class="seg"><button class="${estado.vistaCal === 'grade' ? 'on' : ''}" data-acao="vista-cal" data-v="grade">Grade</button><button class="${estado.vistaCal === 'lista' ? 'on' : ''}" data-acao="vista-cal" data-v="lista">Lista</button></div>
+      </div>
+      <div class="camadas">${camadas.map(([k, l]) => `<label class="tog cam-${k}"><input type="checkbox" data-camada="${k}"${c[k] ? ' checked' : ''}> ${l}</label>`).join('')}</div>
+      ${tema ? `<div class="faixa-tema">${esc(tema.tema)}</div>` : ''}
+      ${campanhas.length ? `<div class="campanhas">${campanhas.map((x) => `<span class="camp" style="--c:${x.cor || '#C49A3C'}" title="${esc(x.ideia || '')}">${esc(x.nome)}</span>`).join('')}</div>` : ''}
+      ${corpo}
+      <p class="resumo-mes">${posts.length} posts no mês${porStatus.length ? ': ' + porStatus.map(([s, n]) => `${n} ${s.toLowerCase()}`).join(' · ') : ''}. <button class="link" data-acao="exportar-mes" data-mes="${ym}">Exportar planejamento do mês (CSV)</button></p>`;
+  }
+
+  function abrirDia(iso) {
+    const datas = datasNoDia(iso), evs = eventosNoDia(iso, true), posts = db.posts.filter((p) => p.data === iso);
+    UI.modal({
+      titulo: U.fmt(iso, { longo: true }),
+      corpo: `
+        ${datas.length ? `<h4>Datas</h4><ul class="lista">${datas.map((d) => `<li class="item"><span class="txt">${esc(d.nome)}<small>${esc(d.ideia || DATAS.CATEGORIAS[d.cat]?.nome || '')}</small></span><button class="btn peq" data-acao="post-de-data" data-id="${d.id}" data-data="${iso}">Post</button></li>`).join('')}</ul>` : ''}
+        ${evs.length ? `<h4>Programação</h4><ul class="lista">${evs.map((e) => `<li class="item"><span class="txt">${e.hora ? `<b>${esc(e.hora)}</b> ` : ''}${esc(e.titulo)}<small>${esc(e.ministerio)}${e.alerta ? ' · ⚠ ' + esc(e.alerta) : ''}</small></span>${e.tipo !== 'rotina' ? `<button class="btn peq" data-acao="post-de-evento" data-id="${e.id}">Post</button>` : ''}</li>`).join('')}</ul>` : ''}
+        <h4>Posts</h4>${posts.length ? `<ul class="lista">${posts.map(itemPost).join('')}</ul>` : '<p class="mudo">Nenhum post neste dia.</p>'}`,
+      rodape: `<button class="btn" data-acao="novo-evento" data-data="${iso}">+ Programação</button><button class="btn prim" data-acao="novo-post" data-data="${iso}">+ Post neste dia</button>`,
+    });
+  }
+
+  // ================== POST (modal) ==================
+  function editarPost(id, pre = {}) {
+    const p = id ? db.posts.find((x) => x.id === id) : { id: '', status: 'Ideia', redes: ['Instagram', 'Facebook'], metricas: {}, ...pre };
+    if (!p) return;
+    const eventosProx = db.eventos.filter((e) => e.tipo !== 'rotina' && (!p.data || Math.abs(U.difDias(p.data, e.data)) <= 60 || e.id === p.eventoId)).sort((a, b) => a.data.localeCompare(b.data));
+    const campos = [
+      { k: 'titulo', l: 'Título / tema do post', obrig: true, classe: 'larg' },
+      { k: 'data', l: 'Data', t: 'date' }, { k: 'hora', l: 'Horário', t: 'time' },
+      { k: 'status', l: 'Status', t: 'select', opcoes: STATUS_POST, vazio: false },
+      { k: 'formato', l: 'Formato', t: 'select', opcoes: db.config.formatos },
+      { k: 'linha', l: 'Linha editorial', t: 'select', opcoes: db.config.linhas },
+      { k: 'redes', l: 'Redes', t: 'multi', opcoes: db.config.redes, classe: 'larg' },
+      { k: 'demandaId', l: 'Demanda de origem', t: 'select', opcoes: db.demandas.filter((d) => d.status !== 'Cancelada' || d.id === p.demandaId).map((d) => ({ v: d.id, l: d.titulo })) },
+      { k: 'eventoId', l: 'Evento da agenda', t: 'select', opcoes: eventosProx.map((e) => ({ v: e.id, l: `${U.fmt(e.data)} – ${e.titulo.slice(0, 60)}` })) },
+      { k: 'legenda', l: 'Legenda', t: 'area', rows: 7, classe: 'larg legenda' },
+      { k: 'link', l: 'Link(s) da publicação', classe: 'larg', ph: 'Cole o link do post publicado' },
+      { k: 'notas', l: 'Notas internas', t: 'area', rows: 2, classe: 'larg' },
+    ];
+    const met = CAMPOS_POST_MET.map((f) => UI.campo({ ...f, t: 'number' }, p.metricas?.[f.k])).join('');
+    UI.modal({
+      titulo: id ? 'Editar post' : 'Novo post', largura: 'larga',
+      corpo: `<form id="form-post" class="form-grade" data-id="${esc(p.id)}" data-datacom="${esc(p.dataComemorativa || '')}">
+        ${campos.map((f) => UI.campo(f, p[f.k]) + (f.k === 'legenda' ? `<div class="larg revisor" id="rev-legenda">${legendaInfo(p.legenda)}</div>` : '')).join('')}
+        <details class="larg"${p.status === 'Publicado' ? ' open' : ''}><summary>Resultados deste post</summary><div class="form-grade tres">${met}</div></details>
+      </form>`,
+      rodape: `${id ? `<button class="btn perigo" data-acao="excluir-post" data-id="${p.id}">Excluir</button><button class="btn" data-acao="duplicar-post" data-id="${p.id}">Duplicar</button>` : ''}<span class="espaco"></span><button class="btn" data-acao="copiar-legenda">Copiar legenda</button><button class="btn prim" data-acao="salvar-post">Salvar</button>`,
+    });
+  }
+  function legendaInfo(t) { t = t || ''; return `<div class="rev-cab"><span>${t.length} / 2.200 caracteres</span></div>${t ? avisosHTML(revisarTexto(t)) : ''}`; }
+  function salvarPost() {
+    const f = $('#form-post');
+    const campos = ['titulo', 'data', 'hora', 'status', 'formato', 'linha', 'demandaId', 'eventoId', 'legenda', 'link', 'notas'].map((k) => ({ k })).concat([{ k: 'redes', t: 'multi' }]);
+    const o = UI.lerForm(f, campos);
+    if (!o.titulo) { UI.toast('Dê um título ao post.'); return; }
+    o.metricas = UI.lerForm(f, CAMPOS_POST_MET.map((x) => ({ ...x, t: 'number' })));
+    let p = db.posts.find((x) => x.id === f.dataset.id);
+    if (!p) { p = { id: U.id(), criadoEm: new Date().toISOString(), dataComemorativa: f.dataset.datacom || '' }; db.posts.push(p); }
+    const eraPublicado = p.status === 'Publicado';
+    Object.assign(p, o);
+    if (p.status === 'Publicado' && !eraPublicado) p.publicadoEm = new Date().toISOString();
+    // ao publicar, conclui a demanda se todos os posts dela estiverem publicados
+    if (p.demandaId) {
+      const d = db.demandas.find((x) => x.id === p.demandaId);
+      if (d && ABERTAS.includes(d.status)) {
+        const ps = db.posts.filter((x) => x.demandaId === d.id && x.status !== 'Cancelado');
+        if (ps.length && ps.every((x) => x.status === 'Publicado')) { d.status = 'Concluída'; d.concluidaEm = new Date().toISOString(); UI.toast('Demanda marcada como concluída.'); }
+        else if (d.status === 'Nova') d.status = 'Em produção';
+      }
+    }
+    salvar(`Post: ${p.titulo}`);
+    UI.fechar(); render();
+  }
+
+  // ================== PROGRAMAÇÃO ==================
+  function vProgramacao() {
+    const f = estado.filtros.prog || (estado.filtros.prog = { mes: '', min: '', rotina: false, busca: '', soAlerta: false });
+    const meses = [...new Set(db.eventos.map((e) => e.data.slice(0, 7)))].sort();
+    const mins = [...new Set(db.eventos.map((e) => e.ministerio).filter(Boolean))].sort();
+    const hoje = U.hoje();
+    const lista = db.eventos.filter((e) => (f.rotina || e.tipo !== 'rotina') && (!f.mes || e.data.startsWith(f.mes)) && (!f.min || e.ministerio === f.min) && (!f.soAlerta || e.alerta) && (!f.busca || e.titulo.toLowerCase().includes(f.busca.toLowerCase())))
+      .sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
+    const porMes = {};
+    lista.forEach((e) => (porMes[e.data.slice(0, 7)] = porMes[e.data.slice(0, 7)] || []).push(e));
+    return `
+      <div class="barra filtros" data-filtro="prog">
+        <select data-f="mes"><option value="">Todos os meses</option>${meses.map((m) => `<option value="${m}"${f.mes === m ? ' selected' : ''}>${U.nomeMes(m)}</option>`).join('')}</select>
+        <select data-f="min"><option value="">Todos os ministérios</option>${mins.map((m) => `<option${f.min === m ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+        <input type="search" data-f="busca" placeholder="Buscar…" value="${esc(f.busca)}">
+        <label class="tog"><input type="checkbox" data-f="rotina"${f.rotina ? ' checked' : ''}> Mostrar rotina semanal</label>
+        <label class="tog"><input type="checkbox" data-f="soAlerta"${f.soAlerta ? ' checked' : ''}> Só datas a conferir</label>
+        <span class="espaco"></span><button class="btn" data-acao="importar-agenda">Importar agenda</button><button class="btn prim" data-acao="novo-evento">+ Programação</button>
+      </div>
+      ${Object.keys(porMes).length ? Object.entries(porMes).map(([mes, evs]) => `
+        <section class="cartao"><h3>${U.nomeMesCap(mes)}${db.temas.find((t) => `${t.ano}-${String(t.mes).padStart(2, '0')}` === mes) ? ` <small class="tema-mini">${esc(db.temas.find((t) => `${t.ano}-${String(t.mes).padStart(2, '0')}` === mes).tema)}</small>` : ''}</h3>
+        <table class="tabela"><thead><tr><th>Data</th><th>Hora</th><th>Programação</th><th>Ministério</th><th>Divulgação</th><th></th></tr></thead><tbody>
+        ${evs.map((e) => { const ps = postsDoEvento(e.id), dm = db.demandas.find((d) => d.eventoId === e.id && d.status !== 'Cancelada'); return `<tr class="${e.data < hoje ? 'passado' : ''} tipo-${e.tipo}">
+          <td class="nw">${U.fmt(e.data)}${e.fim ? ' a ' + U.fmt(e.fim) : ''} <small>${U.diaSemana(e.data)}</small></td><td>${esc(e.hora)}</td>
+          <td>${esc(e.titulo)}${e.alerta ? `<div class="alerta-txt">⚠ ${esc(e.alerta)}</div>` : ''}${e.tipo === 'feriado' ? ' ' + UI.chip('feriado', 'cinza') : ''}${e.tipo === 'particular' ? ' ' + UI.chip('particular', 'cinza') : ''}</td>
+          <td>${esc(e.ministerio)}</td>
+          <td>${ps.length ? ps.map((p) => `<button class="link" data-acao="editar-post" data-id="${p.id}">${UI.chip(p.status, UI.statusClasse(p.status))}</button>`).join(' ') : dm ? `<a href="#demandas/${dm.id}">${UI.chip('demanda: ' + dm.status, 'cinza')}</a>` : e.tipo === 'evento' ? `<button class="btn peq" data-acao="post-de-evento" data-id="${e.id}">Planejar post</button>` : ''}</td>
+          <td class="nw"><button class="icone" data-acao="editar-evento" data-id="${e.id}" aria-label="Editar">✎</button></td></tr>`; }).join('')}
+        </tbody></table></section>`).join('') : '<p class="mudo">Nenhuma programação com esses filtros.</p>'}`;
+  }
+  function editarEvento(id, pre = {}) {
+    const e = id ? db.eventos.find((x) => x.id === id) : { tipo: 'evento', divulgar: true, ...pre };
+    const campos = [
+      { k: 'titulo', l: 'Programação', obrig: true, classe: 'larg' },
+      { k: 'data', l: 'Data', t: 'date', obrig: true }, { k: 'fim', l: 'Termina em', t: 'date' }, { k: 'hora', l: 'Horário', ph: '19h30' },
+      { k: 'ministerio', l: 'Ministério', t: 'select', opcoes: [...new Set(['Igreja (geral)', ...db.config.ministerios, ...db.eventos.map((x) => x.ministerio).filter(Boolean)])] },
+      { k: 'tipo', l: 'Tipo', t: 'select', vazio: false, opcoes: [{ v: 'evento', l: 'Evento especial' }, { v: 'rotina', l: 'Rotina semanal' }, { v: 'feriado', l: 'Feriado' }, { v: 'particular', l: 'Particular (casamento etc.)' }, { v: 'aviso', l: 'Aviso' }] },
+      { k: 'divulgar', l: 'Precisa de divulgação nas redes', t: 'bool', classe: 'larg' },
+      { k: 'obs', l: 'Observações', t: 'area', rows: 2, classe: 'larg' },
+    ];
+    UI.modal({
+      titulo: id ? 'Editar programação' : 'Nova programação',
+      corpo: `<form id="form-evento" class="form-grade" data-id="${esc(id || '')}">${campos.map((f) => UI.campo(f, e[f.k])).join('')}
+        ${e.alerta ? `<div class="larg alerta-txt">⚠ ${esc(e.alerta)} <label class="check"><input type="checkbox" name="resolver" value="1"> Já conferi, remover aviso</label></div>` : ''}</form>`,
+      rodape: `${id ? `<button class="btn perigo" data-acao="excluir-evento" data-id="${id}">Excluir</button>` : ''}<span class="espaco"></span><button class="btn prim" data-acao="salvar-evento">Salvar</button>`,
+    });
+    UI._camposEvento = campos;
+  }
+
+  // ================== DEMANDAS ==================
+  function vDemandas(id) {
+    if (id === 'nova') return formDemanda(null);
+    if (id) { const d = db.demandas.find((x) => x.id === id); return d ? detalheDemanda(d) : '<p>Demanda não encontrada.</p>'; }
+    const f = estado.filtros.dem || (estado.filtros.dem = { status: 'abertas', min: '', busca: '' });
+    const hoje = U.hoje();
+    const lista = db.demandas.filter((d) => (f.status === 'abertas' ? ABERTAS.includes(d.status) : !f.status || d.status === f.status) && (!f.min || d.ministerio === f.min) && (!f.busca || JSON.stringify(d).toLowerCase().includes(f.busca.toLowerCase())))
+      .sort((a, b) => (a.prazoPublicacao || '9').localeCompare(b.prazoPublicacao || '9'));
+    return `
+      <div class="barra filtros" data-filtro="dem">
+        <select data-f="status"><option value="abertas"${f.status === 'abertas' ? ' selected' : ''}>Abertas</option><option value=""${!f.status ? ' selected' : ''}>Todas</option>${STATUS_DEM.map((s) => `<option${f.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+        <select data-f="min"><option value="">Todos os ministérios</option>${db.config.ministerios.map((m) => `<option${f.min === m ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+        <input type="search" data-f="busca" placeholder="Buscar…" value="${esc(f.busca)}">
+        <span class="espaco"></span><button class="btn" data-acao="briefing-whats">Formulário para WhatsApp</button><a class="btn prim" href="#demandas/nova">+ Nova demanda</a>
+      </div>
+      ${lista.length ? `<div class="cards">${lista.map((d) => {
+        const falta = pendenciasInfo(d), venc = d.prazoPublicacao && d.prazoPublicacao < hoje && ABERTAS.includes(d.status);
+        const dias = d.prazoPublicacao ? U.difDias(hoje, d.prazoPublicacao) : null;
+        return `<a class="card-dem ${venc ? 'vencida' : ''}" href="#demandas/${d.id}">
+          <div class="cd-topo">${UI.chip(d.status, UI.statusClasse(d.status))}<span class="tipo">${esc(TIPOS[d.tipo]?.nome || d.tipo)}</span></div>
+          <strong>${esc(d.titulo)}</strong>
+          <span class="mudo">${esc(nomeMin(d))} · pedido por ${esc(d.solicitante)}</span>
+          <span class="cd-prazo">${d.prazoPublicacao ? `Publicar até ${U.fmt(d.prazoPublicacao)} ${ABERTAS.includes(d.status) ? `(${dias < 0 ? `${-dias} dias atrasada` : dias === 0 ? 'hoje' : `em ${dias} dias`})` : ''}` : 'Sem prazo'}</span>
+          ${falta.length && ABERTAS.includes(d.status) ? `<span class="falta">Faltam ${falta.length} informações</span>` : ''}
+          ${foraDoPrazo(d) ? '<span class="falta">Pedida fora do prazo mínimo</span>' : ''}
+        </a>`; }).join('')}</div>` : '<p class="mudo">Nenhuma demanda aqui. Use "+ Nova demanda" quando chegar um pedido.</p>'}`;
+  }
+
+  function formDemanda(d, pre = {}) {
+    const tipo = d?.tipo || pre.tipo || 'evento';
+    const v = d || { status: 'Nova', tipo, redes: ['Instagram', 'Facebook'], criadoEm: new Date().toISOString(), ...pre };
+    return `
+      <form id="form-dem" class="cartao form-grade" data-id="${esc(d?.id || '')}" data-evento="${esc(v.eventoId || '')}">
+        <div class="campo larg"><label for="f_tipo">Tipo de demanda <span class="obrig">*</span></label>
+          <select id="f_tipo" name="tipo" data-acao-change="tipo-dem">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}"${k === tipo ? ' selected' : ''}>${esc(t.nome)}</option>`).join('')}</select>
+          <small>Os campos abaixo mudam conforme o tipo. Os marcados com * são o mínimo para começar a produzir.</small></div>
+        ${d ? UI.campo({ k: 'status', l: 'Status', t: 'select', vazio: false, opcoes: STATUS_DEM }, v.status) : ''}
+        <div class="larg" id="campos-dem">${camposDemHTML(tipo, v)}</div>
+        <div class="larg acoes-form">${d ? `<a class="btn" href="#demandas/${d.id}">Cancelar</a>` : '<a class="btn" href="#demandas">Cancelar</a>'}<button class="btn prim" type="button" data-acao="salvar-demanda">Salvar demanda</button></div>
+      </form>`;
+  }
+  function camposDemHTML(tipo, v) {
+    return `<div class="form-grade">${camposDoTipo(tipo).map((f) => UI.campo({ ...f, classe: ['area', 'multi'].includes(f.t) ? 'larg' : '' }, v[f.k])).join('')}</div>`;
+  }
+  function salvarDemanda() {
+    const f = $('#form-dem'), tipo = f.tipo.value;
+    const o = UI.lerForm(f, camposDoTipo(tipo).concat([{ k: 'status' }]));
+    o.tipo = tipo;
+    if (!o.titulo) { UI.toast('Dê um título à demanda.'); return; }
+    let d = db.demandas.find((x) => x.id === f.dataset.id);
+    if (!d) { d = { id: U.id(), criadoEm: new Date().toISOString(), check: {}, eventoId: f.dataset.evento || '' }; db.demandas.push(d); o.status = o.status || 'Nova'; }
+    if (!o.status) delete o.status;
+    if (o.status === 'Concluída' && d.status !== 'Concluída') d.concluidaEm = new Date().toISOString();
+    Object.assign(d, o);
+    if (d.status === 'Nova' && pendenciasInfo(d).length) d.status = 'Aguardando informações';
+    if (d.status === 'Aguardando informações' && !pendenciasInfo(d).length) d.status = 'Nova';
+    salvar(`Demanda: ${d.titulo}`);
+    location.hash = '#demandas/' + d.id;
+  }
+  function detalheDemanda(d) {
+    const t = TIPOS[d.tipo] || TIPOS.arte, falta = pendenciasInfo(d);
+    const campos = camposDoTipo(d.tipo).filter((f) => f.k !== 'titulo' && f.k !== 'ministerioOutro');
+    const posts = db.posts.filter((p) => p.demandaId === d.id);
+    const prod = [...PROD_GERAL.slice(0, 1), ...t.prod, ...PROD_GERAL.slice(1)];
+    const feitos = prod.filter((i) => d.check?.[i]).length;
+    const ev = d.eventoId && db.eventos.find((e) => e.id === d.eventoId);
+    return `
+      <div class="barra"><a class="btn" href="#demandas">‹ Demandas</a><span class="espaco"></span>
+        <button class="btn" data-acao="cobrar-info" data-id="${d.id}">${falta.length ? 'Pedir o que falta (WhatsApp)' : 'Copiar resumo'}</button>
+        <button class="btn" data-acao="editar-demanda" data-id="${d.id}">Editar</button>
+        <button class="btn prim" data-acao="post-de-demanda" data-id="${d.id}">+ Post para esta demanda</button></div>
+      <div class="grade-2 larga-esq">
+        <section class="cartao">
+          <div class="cd-topo">${UI.chip(d.status, UI.statusClasse(d.status))}<span class="tipo">${esc(t.nome)}</span>${foraDoPrazo(d) ? UI.chip(`pedida com menos de ${db.config.prazoMinimoDias} dias`, 'alerta') : ''}</div>
+          <h2>${esc(d.titulo)}</h2>
+          <p class="mudo">${esc(nomeMin(d))} · pedido por ${esc(d.solicitante)}${d.contato ? ' (' + esc(d.contato) + ')' : ''} em ${U.fmt(d.criadoEm, { ano: true })}</p>
+          ${ev ? `<p>Evento da agenda: <strong>${U.fmt(ev.data)}</strong> – ${esc(ev.titulo)}</p>` : ''}
+          <dl class="briefing">${campos.map((f) => { const v = d[f.k]; const vazio = Array.isArray(v) ? !v.length : !v; return `<dt>${esc(f.l)}${f.obrig ? ' *' : ''}</dt><dd class="${vazio && f.obrig ? 'falta' : vazio ? 'mudo' : ''}">${vazio ? (f.obrig ? 'falta' : '—') : esc(Array.isArray(v) ? v.join(', ') : f.t === 'date' ? U.fmt(v, { ano: true }) : f.k === 'ministerio' ? nomeMin(d) : v)}</dd>`; }).join('')}</dl>
+        </section>
+        <div>
+          <section class="cartao"><h3>O que preciso saber ${falta.length ? `<small class="falta">${falta.length} pendente${falta.length > 1 ? 's' : ''}</small>` : '<small class="ok-txt">completo</small>'}</h3>
+            <ul class="checklist auto">${camposDoTipo(d.tipo).filter((f) => f.obrig).map((f) => `<li class="${falta.includes(f) || falta.some((x) => x.k === f.k) ? '' : 'feito'}">${esc(f.l)}</li>`).join('')}</ul></section>
+          <section class="cartao"><h3>Produção <small>${feitos}/${prod.length}</small></h3>
+            <div class="progresso"><span style="width:${(feitos / prod.length) * 100}%"></span></div>
+            <ul class="checklist">${prod.map((i) => `<li><label class="check"><input type="checkbox" data-acao-change="check-dem" data-id="${d.id}" data-item="${esc(i)}"${d.check?.[i] ? ' checked' : ''}> ${esc(i)}</label></li>`).join('')}</ul></section>
+          <section class="cartao"><h3>Posts desta demanda</h3>${posts.length ? `<ul class="lista">${posts.map(itemPost).join('')}</ul>` : '<p class="mudo">Nenhum post ainda.</p>'}</section>
+        </div>
+      </div>`;
+  }
+  function textoWhats(tipo, d = null) {
+    const campos = camposDoTipo(tipo).filter((f) => !['solicitante', 'ministerioOutro', 'titulo', 'contato'].includes(f.k));
+    const lista = (d ? pendenciasInfo(d) : campos);
+    const prazo = db.config.prazoMinimoDias;
+    if (d && !lista.length) {
+      return `*${d.titulo}*\n${campos.filter((f) => d[f.k] && (!Array.isArray(d[f.k]) || d[f.k].length)).map((f) => `• ${f.l.split(':')[0]}: ${Array.isArray(d[f.k]) ? d[f.k].join(', ') : f.t === 'date' ? U.fmt(d[f.k], { ano: true }) : d[f.k]}`).join('\n')}`;
+    }
+    return `${d ? `Olá! Para preparar a divulgação de *${d.titulo}*, ainda preciso de:` : `Olá! Para preparar a divulgação nas redes da IPJC, preciso destas informações (${TIPOS[tipo].nome.toLowerCase()}):`}\n\n${lista.map((f, i) => `${i + 1}. ${f.l}${f.obrig && !d ? ' *' : ''}${f.t === 'multi' ? ` (${f.opcoes.join(' / ')})` : ''}${f.t === 'select' && f.k !== 'ministerio' ? ` (${f.opcoes.join(' / ')})` : ''}`).join('\n')}\n\n${d ? '' : '* obrigatório\n'}Os pedidos precisam chegar com pelo menos ${prazo} dias de antecedência da data de publicação. Obrigada!`;
+  }
+
+  // ================== PUBLICAÇÕES ==================
+  function vPublicacoes() {
+    const f = estado.filtros.pub || (estado.filtros.pub = { status: 'Publicado', mes: '', rede: '', linha: '', busca: '' });
+    const meses = [...new Set(db.posts.map((p) => (p.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+    const lista = db.posts.filter((p) => (!f.status || p.status === f.status) && (!f.mes || (p.data || '').startsWith(f.mes)) && (!f.rede || (p.redes || []).includes(f.rede)) && (!f.linha || p.linha === f.linha)
+      && (!f.busca || `${p.titulo} ${p.legenda} ${p.notas}`.toLowerCase().includes(f.busca.toLowerCase()))).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+    return `
+      <div class="barra filtros" data-filtro="pub">
+        <select data-f="status"><option value="">Todos os status</option>${STATUS_POST.map((s) => `<option${f.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+        <select data-f="mes"><option value="">Todos os meses</option>${meses.map((m) => `<option value="${m}"${f.mes === m ? ' selected' : ''}>${U.nomeMes(m)}</option>`).join('')}</select>
+        <select data-f="rede"><option value="">Todas as redes</option>${db.config.redes.map((r) => `<option${f.rede === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        <select data-f="linha"><option value="">Todas as linhas</option>${db.config.linhas.map((r) => `<option${f.linha === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        <input type="search" data-f="busca" placeholder="Buscar nas legendas…" value="${esc(f.busca)}">
+        <span class="espaco"></span><button class="btn" data-acao="exportar-posts">Exportar CSV</button>
+      </div>
+      <p class="mudo">${lista.length} posts. Use a busca para reaproveitar legendas antigas.</p>
+      <div class="pubs">${lista.map((p) => `
+        <article class="pub">
+          <header><span class="data">${U.fmt(p.data, { ano: true })}</span>${UI.chip(p.status, UI.statusClasse(p.status))}<span class="mudo">${esc((p.redes || []).join(', '))}${p.formato ? ' · ' + esc(p.formato) : ''}${p.linha ? ' · ' + esc(p.linha) : ''}</span></header>
+          <h4><button class="link" data-acao="editar-post" data-id="${p.id}">${esc(p.titulo)}</button></h4>
+          ${p.legenda ? `<p class="legenda-prev">${esc(p.legenda)}</p>` : '<p class="mudo">Sem legenda registrada.</p>'}
+          <footer>${engaj(p) || p.metricas?.alcance ? `<span>Alcance ${U.num(p.metricas?.alcance)} · Interações ${U.num(engaj(p))}</span>` : ''}${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Abrir post ↗</a>` : ''}${p.legenda ? `<button class="link" data-acao="copiar" data-texto="${esc(p.legenda)}">Copiar legenda</button>` : ''}</footer>
+        </article>`).join('') || '<p class="mudo">Nada encontrado.</p>'}</div>`;
+  }
+
+  // ================== DATAS ==================
+  function vDatas(arg) {
+    const f = estado.filtros.datas || (estado.filtros.datas = { ano: +U.hoje().slice(0, 4) + (U.hoje().slice(5, 7) === '12' ? 1 : 0), cat: '', ocultas: false });
+    if (arg && /^\d{4}$/.test(arg)) f.ano = +arg;
+    const todas = DATAS.doAno(f.ano, db.datasCustom, f.ocultas ? [] : db.datasOcultas).filter((d) => !f.cat || d.cat === f.cat);
+    const porMes = Array.from({ length: 12 }, () => []);
+    todas.forEach((d) => porMes[+d.inicio.slice(5, 7) - 1].push(d));
+    return `
+      <div class="barra filtros" data-filtro="datas">
+        <div class="nav-mes"><button class="btn" data-acao="ano-datas" data-ano="${f.ano - 1}">‹</button><h2>${f.ano}</h2><button class="btn" data-acao="ano-datas" data-ano="${f.ano + 1}">›</button></div>
+        <select data-f="cat"><option value="">Todas as categorias</option>${Object.entries(DATAS.CATEGORIAS).map(([k, c]) => `<option value="${k}"${f.cat === k ? ' selected' : ''}>${c.nome}</option>`).join('')}</select>
+        <label class="tog"><input type="checkbox" data-f="ocultas"${f.ocultas ? ' checked' : ''}> Mostrar ocultas</label>
+        <span class="espaco"></span><button class="btn prim" data-acao="nova-data">+ Data da IPJC</button>
+      </div>
+      <p class="mudo nota">As datas do calendário da IPB e as móveis (Páscoa e as que dependem dela) são calculadas para qualquer ano. As campanhas mensais não têm calendário oficial único: variam entre fontes.</p>
+      <div class="meses-datas">${porMes.map((lista, i) => lista.length ? `
+        <section class="cartao"><h3>${U.MESES[i][0].toUpperCase() + U.MESES[i].slice(1)}</h3><ul class="lista datas">
+        ${lista.map((d) => { const k = `${f.ano}:${d.id}`, oculta = db.datasOcultas.includes(d.id), feito = db.posts.some((p) => p.dataComemorativa === d.id && (p.data || '').startsWith(String(f.ano))); return `<li class="item ${oculta ? 'oculta' : ''}">
+          <span class="data">${d.mensal ? 'mês todo' : U.fmt(d.inicio) + (d.fim ? ' a ' + U.fmt(d.fim) : '')}</span>
+          <span class="txt"><span class="pont" style="background:${d.cor || DATAS.CATEGORIAS[d.cat].cor}"></span>${esc(d.nome)}${feito ? ' ' + UI.chip('post planejado', 's-publicado') : ''}<small>${esc(db.datasNotas[k] || d.ideia || '')}</small></span>
+          <span class="nw"><button class="btn peq" data-acao="post-de-data" data-id="${d.id}" data-data="${d.inicio}">Post</button>
+          <button class="icone" data-acao="nota-data" data-k="${k}" title="Anotar ideia" aria-label="Anotar ideia">✎</button>
+          ${d.cat === 'igreja' ? `<button class="icone" data-acao="excluir-data" data-id="${d.id}" aria-label="Excluir">🗑</button>` : `<button class="icone" data-acao="ocultar-data" data-id="${d.id}" title="${oculta ? 'Mostrar' : 'Ocultar'}" aria-label="${oculta ? 'Mostrar' : 'Ocultar'}">${oculta ? '◉' : '◌'}</button>`}</span></li>`; }).join('')}
+        </ul></section>` : '').join('')}</div>`;
+  }
+
+  // ================== MÉTRICAS ==================
+  function vMetricas(arg) {
+    const mes = arg && /^\d{4}-\d{2}$/.test(arg) ? arg : (estado.mesMet || U.mesAnterior(U.hoje().slice(0, 7)));
+    estado.mesMet = mes;
+    const notas = db.meses[mes] || {};
+    const postsMes = db.posts.filter((p) => (p.data || '').startsWith(mes) && p.status === 'Publicado');
+    const ultimos = []; let x = mes; for (let i = 0; i < 12; i++) { ultimos.unshift(x); x = U.mesAnterior(x); }
+    const reg = (rede, m) => db.metricas.find((r) => r.mes === m && r.rede === rede) || {};
+    return `
+      <div class="barra"><div class="nav-mes"><a class="btn" href="#metricas/${U.mesAnterior(mes)}">‹</a><h2>${U.nomeMesCap(mes)}</h2><a class="btn" href="#metricas/${U.mesSeguinte(mes)}">›</a></div>
+        <span class="espaco"></span><button class="btn" data-acao="importar-csv">Importar CSV do Meta Business Suite</button><a class="btn prim" href="#relatorios">Gerar relatório</a></div>
+      <form id="form-met" data-mes="${mes}">
+        <div class="grade-redes">${db.config.redes.map((rede) => { const r = reg(rede, mes), ant = reg(rede, U.mesAnterior(mes)); return `
+          <section class="cartao"><h3>${esc(rede)}</h3><div class="form-grade">
+          ${camposMet(rede).map(([k, l]) => { const v = U.pct(r[k], ant[k]); return `<div class="campo"><label>${esc(l)}</label><input type="number" inputmode="decimal" step="any" name="${esc(rede)}::${k}" value="${esc(r[k] ?? '')}">${v != null ? `<small class="${v >= 0 ? 'sobe' : 'desce'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1).replace('.', ',')}% vs. mês anterior</small>` : ''}</div>`; }).join('')}
+          </div></section>`; }).join('')}</div>
+        <section class="cartao"><h3>Análise do mês</h3><div class="form-grade">
+          ${UI.campo({ k: 'funcionou', l: 'O que deu certo', t: 'area', classe: 'larg' }, notas.funcionou)}
+          ${UI.campo({ k: 'naoFuncionou', l: 'O que não funcionou', t: 'area', classe: 'larg' }, notas.naoFuncionou)}
+          ${UI.campo({ k: 'proximos', l: 'O que vamos testar no próximo mês', t: 'area', classe: 'larg' }, notas.proximos)}
+        </div><div class="acoes-form"><button class="btn prim" type="button" data-acao="salvar-metricas">Salvar métricas do mês</button></div></section>
+      </form>
+      <section class="cartao"><h3>Desempenho dos posts publicados em ${U.nomeMes(mes)}</h3>${tabelaPosts(postsMes)}${resumoPorChave(postsMes)}</section>
+      <section class="cartao"><h3>Evolução (12 meses)</h3><div class="graficos">${db.config.redes.map((rede) => UI.barras(ultimos.map((m) => ({ rotulo: U.MESES[+m.slice(5) - 1].slice(0, 3), dica: U.nomeMes(m), valor: reg(rede, m).seguidores })), { titulo: `${rede}: ${rede === 'YouTube' ? 'inscritos' : 'seguidores'}` })).join('')}</div></section>`;
+  }
+  function tabelaPosts(posts, limite = 0) {
+    if (!posts.length) return '<p class="mudo">Nenhum post publicado neste período.</p>';
+    const ord = [...posts].sort((a, b) => engaj(b) - engaj(a) || (Number(b.metricas?.alcance) || 0) - (Number(a.metricas?.alcance) || 0));
+    const l = limite ? ord.slice(0, limite) : ord;
+    return `<table class="tabela"><thead><tr><th>Data</th><th>Post</th><th>Formato</th><th class="n">Alcance</th><th class="n">Interações</th><th class="n">Salv.</th><th class="n">Compart.</th></tr></thead><tbody>
+      ${l.map((p) => `<tr><td class="nw">${U.fmt(p.data)}</td><td><button class="link" data-acao="editar-post" data-id="${p.id}">${esc(p.titulo)}</button><small class="mudo"> ${esc((p.redes || []).join(', '))}</small></td><td>${esc(p.formato || '')}</td><td class="n">${U.num(p.metricas?.alcance)}</td><td class="n">${U.num(engaj(p))}</td><td class="n">${U.num(p.metricas?.salvamentos)}</td><td class="n">${U.num(p.metricas?.compartilhamentos)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function resumoPorChave(posts) {
+    if (posts.length < 2) return '';
+    const grupo = (k) => { const g = {}; posts.forEach((p) => { const c = p[k] || '(sem)'; (g[c] = g[c] || []).push(p); }); return Object.entries(g).map(([c, ps]) => ({ c, n: ps.length, media: Math.round(ps.reduce((s, p) => s + engaj(p), 0) / ps.length), alc: Math.round(ps.reduce((s, p) => s + (Number(p.metricas?.alcance) || 0), 0) / ps.length) })).sort((a, b) => b.media - a.media); };
+    const tab = (t, k) => `<div><h4>${t}</h4><table class="tabela"><thead><tr><th></th><th class="n">Posts</th><th class="n">Média alcance</th><th class="n">Média interações</th></tr></thead><tbody>${grupo(k).map((g) => `<tr><td>${esc(g.c)}</td><td class="n">${g.n}</td><td class="n">${U.num(g.alc)}</td><td class="n">${U.num(g.media)}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="grade-2">${tab('Por formato', 'formato')}${tab('Por linha editorial', 'linha')}</div>`;
+  }
+  function salvarMetricas() {
+    const f = $('#form-met'), mes = f.dataset.mes, fd = new FormData(f);
+    for (const rede of db.config.redes) {
+      let r = db.metricas.find((x) => x.mes === mes && x.rede === rede);
+      const vals = {}; let algum = false;
+      for (const [k] of camposMet(rede)) { const v = fd.get(`${rede}::${k}`); vals[k] = v === '' || v == null ? '' : Number(String(v).replace(',', '.')); if (vals[k] !== '') algum = true; }
+      if (!algum && !r) continue;
+      if (!r) { r = { mes, rede }; db.metricas.push(r); }
+      Object.assign(r, vals);
+    }
+    db.meses[mes] = { funcionou: fd.get('funcionou') || '', naoFuncionou: fd.get('naoFuncionou') || '', proximos: fd.get('proximos') || '' };
+    salvar(`Métricas de ${mes}`); UI.toast('Métricas salvas.'); render();
+  }
+
+  // Importação do CSV exportado do Meta Business Suite (Instagram/Facebook > Conteúdo > Exportar)
+  function importarCSV() {
+    UI.modal({
+      titulo: 'Importar CSV de posts', largura: 'larga',
+      corpo: `<p>No Meta Business Suite, vá em <b>Insights › Conteúdo</b>, escolha o período e clique em <b>Exportar dados</b> (formato CSV). Depois selecione o arquivo aqui.</p>
+        <p class="mudo">O portal tenta casar cada linha com um post já cadastrado pelo link ou pela data e legenda. As linhas sem correspondência podem virar posts publicados novos.</p>
+        <input type="file" accept=".csv,text/csv" id="arq-csv"><div id="prev-csv"></div>`,
+      rodape: `<span class="espaco"></span><button class="btn prim" data-acao="confirmar-csv" disabled>Importar</button>`,
+      aoAbrir: (m) => {
+        m.querySelector('#arq-csv').addEventListener('change', async (e) => {
+          const arq = e.target.files[0]; if (!arq) return;
+          const linhas = U.csv(await arq.text());
+          const cab = linhas[0].map((h) => h.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+          const col = (...nomes) => cab.findIndex((h) => nomes.some((n) => h === n || h.startsWith(n)));
+          const ix = { link: col('link permanente', 'permalink'), desc: col('descricao', 'description', 'titulo'), data: col('horario de publicacao', 'publish time', 'data'), tipo: col('tipo de post', 'post type'), conta: col('nome da conta', 'account name'),
+            alcance: col('alcance', 'reach'), visualizacoes: col('visualizacoes', 'impressoes', 'views', 'impressions'), curtidas: col('curtidas', 'reacoes', 'likes', 'reactions'), comentarios: col('comentarios', 'comments'), compartilhamentos: col('compartilhamentos', 'shares'), salvamentos: col('salvamentos', 'saves') };
+          if (ix.alcance < 0 && ix.curtidas < 0) { m.querySelector('#prev-csv').innerHTML = '<p class="alerta-txt">Não encontrei colunas de métricas (Alcance, Curtidas…) neste arquivo.</p>'; return; }
+          const dataISO = (s) => { if (!s) return ''; let mt = s.match(/(\d{4})-(\d{2})-(\d{2})/); if (mt) return mt[0]; mt = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (mt) return `${mt[3]}-${mt[1].padStart(2, '0')}-${mt[2].padStart(2, '0')}`; return ''; };
+          const itens = linhas.slice(1).map((l) => {
+            const v = (k) => (ix[k] >= 0 ? (l[ix[k]] || '').trim() : '');
+            const n = (k) => { const s = v(k).replace(/\./g, '').replace(',', '.'); return s === '' || isNaN(s) ? '' : Number(s); };
+            const it = { link: v('link'), legenda: v('desc'), data: dataISO(v('data')), tipo: v('tipo'), conta: v('conta'), metricas: {} };
+            for (const k of ['alcance', 'visualizacoes', 'curtidas', 'comentarios', 'compartilhamentos', 'salvamentos']) it.metricas[k] = n(k);
+            const rede = /facebook|fb/i.test(it.link) ? 'Facebook' : 'Instagram';
+            it.rede = rede;
+            it.post = db.posts.find((p) => it.link && p.link && p.link.includes(it.link.replace(/\/$/, ''))) || db.posts.find((p) => p.data === it.data && p.legenda && it.legenda && p.legenda.slice(0, 40) === it.legenda.slice(0, 40));
+            return it;
+          }).filter((it) => it.data || it.link);
+          m._itens = itens;
+          const novos = itens.filter((i) => !i.post).length;
+          m.querySelector('#prev-csv').innerHTML = `<p><b>${itens.length}</b> posts no arquivo: <b>${itens.length - novos}</b> correspondem a posts cadastrados; <b>${novos}</b> são novos.</p>
+            <label class="check"><input type="checkbox" id="criar-novos" checked> Criar os ${novos} posts novos como "Publicado"</label>
+            <div class="rolagem"><table class="tabela"><thead><tr><th>Data</th><th>Legenda</th><th class="n">Alcance</th><th class="n">Curtidas</th><th></th></tr></thead><tbody>${itens.slice(0, 80).map((i) => `<tr><td class="nw">${U.fmt(i.data)}</td><td>${esc(i.legenda.slice(0, 70))}</td><td class="n">${U.num(i.metricas.alcance)}</td><td class="n">${U.num(i.metricas.curtidas)}</td><td>${i.post ? UI.chip('atualiza', 's-agendado') : UI.chip('novo', 's-ideia')}</td></tr>`).join('')}</tbody></table></div>`;
+          m.querySelector('[data-acao=confirmar-csv]').disabled = false;
+        });
+      },
+    });
+  }
+  function confirmarCSV() {
+    const m = $('.modal-fundo'), itens = m._itens || [], criar = $('#criar-novos')?.checked;
+    let at = 0, nv = 0;
+    for (const i of itens) {
+      if (i.post) { i.post.metricas = { ...(i.post.metricas || {}), ...Object.fromEntries(Object.entries(i.metricas).filter(([, v]) => v !== '')) }; if (!i.post.link && i.link) i.post.link = i.link; at++; }
+      else if (criar) { db.posts.push({ id: U.id(), criadoEm: new Date().toISOString(), titulo: (i.legenda.split('\n')[0] || 'Post importado').slice(0, 80), data: i.data, redes: [i.rede], formato: /reel|video|vídeo/i.test(i.tipo) ? 'Reels' : /carrossel|carousel/i.test(i.tipo) ? 'Carrossel' : /stor/i.test(i.tipo) ? 'Stories' : 'Feed (imagem)', status: 'Publicado', legenda: i.legenda, link: i.link, metricas: i.metricas, notas: 'Importado do CSV' }); nv++; }
+    }
+    salvar('Importa métricas de posts'); UI.fechar(); UI.toast(`${at} atualizados, ${nv} criados.`); render();
+  }
+
+  // ================== RELATÓRIOS ==================
+  function vRelatorios() {
+    const f = estado.filtros.rel || (estado.filtros.rel = { tipo: 'mensal', mes: U.mesAnterior(U.hoje().slice(0, 7)), ini: '', fim: '' });
+    const per = periodoRel(f);
+    return `
+      <div class="barra filtros nao-imprime" data-filtro="rel">
+        <select data-f="tipo"><option value="mensal"${f.tipo === 'mensal' ? ' selected' : ''}>Relatório mensal de métricas</option><option value="conselho"${f.tipo === 'conselho' ? ' selected' : ''}>Relatório para o Conselho</option></select>
+        ${f.tipo === 'mensal' ? `<input type="month" data-f="mes" value="${f.mes}">` : `<label>De <input type="date" data-f="ini" value="${per.ini}"></label><label>até <input type="date" data-f="fim" value="${per.fim}"></label>
+          <span class="atalhos">${atalhosPeriodo()}</span>`}
+        <span class="espaco"></span><button class="btn" data-acao="copiar-relatorio">Copiar resumo em texto</button><button class="btn prim" data-acao="imprimir">Imprimir / salvar PDF</button>
+      </div>
+      <p class="mudo nao-imprime nota">Os textos com fundo tracejado podem ser editados direto no relatório antes de imprimir.</p>
+      <div class="folha" id="relatorio">${f.tipo === 'mensal' ? relMensal(f.mes) : relConselho(per.ini, per.fim)}</div>`;
+  }
+  function periodoRel(f) {
+    if (f.tipo === 'mensal') return { ini: f.mes + '-01', fim: U.addDias(U.mesSeguinte(f.mes) + '-01', -1) };
+    const h = U.hoje();
+    return { ini: f.ini || U.mesAnterior(U.mesAnterior(U.mesAnterior(h.slice(0, 7)))) + '-01', fim: f.fim || U.addDias(h.slice(0, 7) + '-01', -1) };
+  }
+  function atalhosPeriodo() {
+    const a = +U.hoje().slice(0, 4), q = Math.floor((+U.hoje().slice(5, 7) - 1) / 3);
+    const tri = (ano, t) => [`${ano}-${String(t * 3 + 1).padStart(2, '0')}-01`, U.addDias(`${t === 3 ? ano + 1 : ano}-${String(t === 3 ? 1 : t * 3 + 4).padStart(2, '0')}-01`, -1)];
+    const [pi, pf] = q === 0 ? tri(a - 1, 3) : tri(a, q - 1);
+    return `<button class="link" data-acao="periodo" data-ini="${pi}" data-fim="${pf}">último trimestre</button> · <button class="link" data-acao="periodo" data-ini="${a}-01-01" data-fim="${a}-06-30">1º semestre</button> · <button class="link" data-acao="periodo" data-ini="${a}-01-01" data-fim="${a}-12-31">ano de ${a}</button> · <button class="link" data-acao="periodo" data-ini="${a - 1}-01-01" data-fim="${a - 1}-12-31">ano de ${a - 1}</button>`;
+  }
+  const cabRel = (titulo, sub) => `<header class="rel-cab"><div><span class="rel-igreja">Igreja Presbiteriana em Jardim Camburi</span><h1>${esc(titulo)}</h1><p>${esc(sub)}</p></div><img src="assets/logo.png" alt="" onerror="this.remove()"></header>`;
+  const editavel = (k, ph) => `<div class="editavel" contenteditable="true" data-rel="${esc(k)}" data-ph="${esc(ph)}">${esc(db.relNotas?.[k] || '')}</div>`;
+  function relMensal(mes) {
+    const posts = db.posts.filter((p) => (p.data || '').startsWith(mes) && p.status === 'Publicado');
+    const n = db.meses[mes] || {};
+    const reg = (r, m) => db.metricas.find((x) => x.mes === m && x.rede === r) || {};
+    const ant = U.mesAnterior(mes);
+    const linhaVar = (a, b) => { const v = U.pct(a, b); return v == null ? '<td class="n mudo">—</td>' : `<td class="n ${v >= 0 ? 'sobe' : 'desce'}">${v >= 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%</td>`; };
+    const ultimos = []; let x = mes; for (let i = 0; i < 6; i++) { ultimos.unshift(x); x = U.mesAnterior(x); }
+    return `${cabRel('Relatório de redes sociais', U.nomeMesCap(mes))}
+      <section><h2>Resumo</h2><div class="kpis rel">
+        <div class="kpi"><strong>${posts.length}</strong><span>publicações</span></div>
+        ${db.config.redes.map((r) => { const v = reg(r, mes).seguidores; const d = v !== '' && v != null && reg(r, ant).seguidores ? v - reg(r, ant).seguidores : null; return `<div class="kpi"><strong>${U.num(v)}</strong><span>${r === 'YouTube' ? 'inscritos' : 'seguidores'} no ${esc(r)}${d != null ? ` (${d >= 0 ? '+' : ''}${U.num(d)})` : ''}</span></div>`; }).join('')}
+      </div></section>
+      <section><h2>Métricas por rede</h2>${db.config.redes.map((r) => `<h3>${esc(r)}</h3><table class="tabela"><thead><tr><th>Métrica</th><th class="n">${esc(U.nomeMes(ant))}</th><th class="n">${esc(U.nomeMes(mes))}</th><th class="n">Variação</th></tr></thead><tbody>
+        ${camposMet(r).map(([k, l]) => `<tr><td>${esc(l)}</td><td class="n">${U.num(reg(r, ant)[k])}</td><td class="n"><b>${U.num(reg(r, mes)[k])}</b></td>${linhaVar(reg(r, mes)[k], reg(r, ant)[k])}</tr>`).join('')}</tbody></table>`).join('')}</section>
+      <section class="quebra"><h2>Evolução de seguidores (6 meses)</h2><div class="graficos">${db.config.redes.map((r) => UI.barras(ultimos.map((m) => ({ rotulo: U.MESES[+m.slice(5) - 1].slice(0, 3), dica: U.nomeMes(m), valor: reg(r, m).seguidores })), { titulo: r, altura: 140 })).join('')}</div></section>
+      <section><h2>Posts com melhor desempenho</h2>${tabelaPosts(posts, 5)}</section>
+      ${resumoPorChave(posts) ? `<section><h2>O que funcionou melhor</h2>${resumoPorChave(posts)}</section>` : ''}
+      <section><h2>Análise</h2>
+        <h3>O que deu certo</h3><p class="pre">${esc(n.funcionou || '—')}</p>
+        <h3>O que não funcionou</h3><p class="pre">${esc(n.naoFuncionou || '—')}</p>
+        <h3>Próximos passos</h3><p class="pre">${esc(n.proximos || '—')}</p></section>`;
+  }
+  function relConselho(ini, fim) {
+    const dentro = (d) => d && d >= ini && d <= fim;
+    const posts = db.posts.filter((p) => p.status === 'Publicado' && dentro(p.data));
+    const dems = db.demandas.filter((d) => dentro((d.criadoEm || '').slice(0, 10)) || dentro((d.concluidaEm || '').slice(0, 10)));
+    const concl = dems.filter((d) => d.status === 'Concluída');
+    const eventosDiv = db.eventos.filter((e) => dentro(e.data) && e.tipo === 'evento');
+    const divulgados = eventosDiv.filter((e) => db.posts.some((p) => p.eventoId === e.id && p.status === 'Publicado'));
+    const porMin = {}; dems.forEach((d) => { const k = nomeMin(d); porMin[k] = porMin[k] || { total: 0, concl: 0 }; porMin[k].total++; if (d.status === 'Concluída') porMin[k].concl++; });
+    const porRede = {}; posts.forEach((p) => (p.redes || []).forEach((r) => (porRede[r] = (porRede[r] || 0) + 1)));
+    const porFormato = {}; posts.forEach((p) => { const k = p.formato || 'Outro'; porFormato[k] = (porFormato[k] || 0) + 1; });
+    const mesIni = ini.slice(0, 7), mesFim = fim.slice(0, 7);
+    const segIni = (r) => { let m = mesIni, v; for (let i = 0; i < 3 && v == null; i++) { m = U.mesAnterior(m); v = db.metricas.find((x) => x.rede === r && x.mes === m)?.seguidores; } return v ?? db.metricas.find((x) => x.rede === r && x.mes === mesIni)?.seguidores; };
+    const segFim = (r) => db.metricas.filter((x) => x.rede === r && x.mes <= mesFim && x.mes >= mesIni && x.seguidores !== '' && x.seguidores != null).sort((a, b) => b.mes.localeCompare(a.mes))[0]?.seguidores;
+    const meses = []; for (let m = mesIni; m <= mesFim; m = U.mesSeguinte(m)) meses.push(m);
+    const k = `conselho:${ini}:${fim}`;
+    return `${cabRel('Relatório de Comunicação ao Conselho', `Período: ${U.fmt(ini, { ano: true })} a ${U.fmt(fim, { ano: true })}`)}
+      <section><h2>Resumo do período</h2><div class="kpis rel">
+        <div class="kpi"><strong>${posts.length}</strong><span>publicações nas redes</span></div>
+        <div class="kpi"><strong>${concl.length}</strong><span>demandas atendidas${dems.length > concl.length ? ` (de ${dems.length} recebidas)` : ''}</span></div>
+        <div class="kpi"><strong>${divulgados.length}</strong><span>de ${eventosDiv.length} programações divulgadas</span></div>
+      </div>
+      ${editavel(k + ':intro', 'Escreva aqui uma apresentação breve do período (opcional).')}</section>
+      <section><h2>Crescimento das redes</h2><table class="tabela"><thead><tr><th>Rede</th><th class="n">Início do período</th><th class="n">Fim do período</th><th class="n">Crescimento</th><th class="n">Publicações</th></tr></thead><tbody>
+        ${db.config.redes.map((r) => { const a = segIni(r), b = segFim(r), d = a != null && b != null && a !== '' && b !== '' ? b - a : null; return `<tr><td>${esc(r)}</td><td class="n">${U.num(a)}</td><td class="n">${U.num(b)}</td><td class="n">${d == null ? '—' : (d >= 0 ? '+' : '') + U.num(d)}</td><td class="n">${porRede[r] || 0}</td></tr>`; }).join('')}
+      </tbody></table>
+      ${Object.keys(porFormato).length ? `<p>Formatos: ${Object.entries(porFormato).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${esc(f)} (${n})`).join(', ')}.</p>` : ''}</section>
+      <section><h2>Demandas por ministério e sociedade</h2>${Object.keys(porMin).length ? `<table class="tabela"><thead><tr><th>Ministério</th><th class="n">Recebidas</th><th class="n">Concluídas</th></tr></thead><tbody>${Object.entries(porMin).sort((a, b) => b[1].total - a[1].total).map(([m, v]) => `<tr><td>${esc(m)}</td><td class="n">${v.total}</td><td class="n">${v.concl}</td></tr>`).join('')}</tbody></table>` : '<p class="mudo">Nenhuma demanda registrada no período.</p>'}</section>
+      <section><h2>Destaques</h2>${tabelaPosts(posts, 5)}${editavel(k + ':destaques', 'Comente os destaques: campanhas, coberturas, retorno da igreja…')}</section>
+      ${meses.some((m) => db.meses[m] && (db.meses[m].funcionou || db.meses[m].proximos)) ? `<section><h2>Aprendizados registrados</h2>${meses.filter((m) => db.meses[m] && (db.meses[m].funcionou || db.meses[m].naoFuncionou)).map((m) => `<h3>${U.nomeMes(m)}</h3>${db.meses[m].funcionou ? `<p class="pre"><b>Deu certo:</b> ${esc(db.meses[m].funcionou)}</p>` : ''}${db.meses[m].naoFuncionou ? `<p class="pre"><b>A melhorar:</b> ${esc(db.meses[m].naoFuncionou)}</p>` : ''}`).join('')}</section>` : ''}
+      <section><h2>Próximos passos e pedidos ao Conselho</h2>${editavel(k + ':proximos', 'Planos para o próximo período, necessidades (equipamentos, voluntários, aprovações)…')}</section>
+      <section class="quebra"><h2>Publicações do período</h2>${posts.length ? `<table class="tabela compacta"><thead><tr><th>Data</th><th>Publicação</th><th>Redes</th><th>Formato</th></tr></thead><tbody>${[...posts].sort((a, b) => a.data.localeCompare(b.data)).map((p) => `<tr><td class="nw">${U.fmt(p.data)}</td><td>${esc(p.titulo)}</td><td>${esc((p.redes || []).join(', '))}</td><td>${esc(p.formato || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="mudo">Nenhuma publicação registrada.</p>'}</section>`;
+  }
+  function textoRelatorio() {
+    const el = $('#relatorio'); if (!el) return '';
+    const linhas = [];
+    el.querySelectorAll('h1,h2,h3,p,.kpi,tr,.editavel').forEach((n) => {
+      if (n.closest('details')) return;
+      if (n.matches('.kpi')) linhas.push(`• ${n.querySelector('strong').textContent} ${n.querySelector('span').textContent}`);
+      else if (n.matches('h1')) linhas.push(`*${n.textContent.trim()}*`);
+      else if (n.matches('h2')) linhas.push(`\n*${n.textContent.trim()}*`);
+      else if (n.matches('h3')) linhas.push(`_${n.textContent.trim()}_`);
+      else if (n.matches('tr')) { if (n.closest('thead')) return; linhas.push('- ' + [...n.children].map((c) => c.textContent.trim()).filter(Boolean).join(' | ')); }
+      else if (n.textContent.trim() && !n.closest('.kpi')) linhas.push(n.textContent.trim());
+    });
+    return linhas.join('\n');
+  }
+
+  // ================== CHECKLISTS E MARCA ==================
+  function vChecklists() {
+    const cores = [['Azul IPJC (logo)', '#2A5F6F'], ['Verde IPJC (logo)', '#4A7C3F'], ['Grafite IPJC (logo)', '#3A3835'], ['Noite', '#0F3240'], ['Azul Profundo', '#1B4D5E'], ['Azul Petróleo', '#2A6F7F'], ['Azul Claro', '#5E9AAD'], ['Verde Escuro', '#2D5E4A'], ['Verde Litúrgico', '#3D6E54'], ['Verde Sálvia', '#5A8A6E'], ['Rosé', '#C4908A'], ['Borgonha', '#7A3B4E'], ['Mostarda', '#C49A3C'], ['Areia', '#C8B89A'], ['Creme', '#F2EDE4'], ['Grafite', '#3A3530'], ['Branco', '#FFFFFF']];
+    const pre = ['Informações completas: dia, horário e local (e valor/inscrição, se houver)', 'Nomes, cargos e títulos conferidos (Rev., Presb., Diác.)', 'Versículo em itálico, com referência por extenso (ex.: Lucas 21.33)', 'Sem emojis, sem gírias, sem excesso de pontuação', 'Logo na versão correta para o fundo (branca sobre foto/fundo escuro), com área de proteção de 2X', 'Cores da paleta de comunicações e fontes Poppins / Source Serif 4 (Caveat só em detalhes)', 'Logo nunca sobre fundo heterogêneo, distorcido, com sombra ou contorno', 'Autorização de uso de imagem (atenção redobrada com crianças e adolescentes, ECA/LGPD)', 'Texto alternativo / descrição da imagem para acessibilidade', 'Link da bio, inscrição ou transmissão testado', 'Legenda com convite claro (o que fazer, até quando)', 'Revisão final de ortografia', 'Agendado ou publicado em todas as redes previstas (Instagram, Facebook, YouTube, Spotify)', 'Post registrado no portal com legenda e link'];
+    return `
+      <div class="grade-2">
+        <section class="cartao"><h3>Revisor de legenda</h3><p class="mudo">Cole a legenda para conferir as regras do manual de marca: emojis, gírias, referência bíblica, limites do Instagram e informações de convite.</p>
+          <textarea id="rev-texto" rows="8" placeholder="Cole a legenda aqui…"></textarea><div id="rev-saida" class="revisor"></div></section>
+        <section class="cartao"><h3>Checklist antes de publicar</h3><ul class="checklist">${pre.map((i, n) => `<li><label class="check"><input type="checkbox" id="pre${n}"> ${esc(i)}</label></li>`).join('')}</ul><button class="link" data-acao="limpar-checks">Limpar marcações</button></section>
+      </div>
+      <section class="cartao"><h3>O que perguntar em cada tipo de demanda</h3><p class="mudo">Escolha o tipo e copie o formulário para mandar no WhatsApp para quem fez o pedido.</p>
+        <div class="barra"><select id="tipo-whats">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}">${esc(t.nome)}</option>`).join('')}</select><button class="btn prim" data-acao="copiar-whats">Copiar formulário</button></div>
+        <pre class="whats" id="prev-whats">${esc(textoWhats('evento'))}</pre></section>
+      <section class="cartao"><h3>Manual de marca: consulta rápida</h3>
+        <h4>Cores <small class="mudo">(clique para copiar o código)</small></h4>
+        <div class="paleta">${cores.map(([n, h]) => `<button class="cor" data-acao="copiar" data-texto="${h}"><span style="background:${h}"></span><b>${n}</b><code>${h}</code></button>`).join('')}</div>
+        <div class="grade-3">
+          <div><h4>Tipografia</h4><p><b style="font-family:Poppins">Poppins</b>: títulos (SemiBold/Bold) e corpo (Regular/Light).</p><p><i style="font-family:'Source Serif 4'">Source Serif 4 Itálico</i>: versículos e textos litúrgicos.</p><p><span style="font-family:Caveat;font-size:1.3em">Caveat</span>: só detalhes e anotações.</p></div>
+          <div><h4>Tom de voz</h4><p><b>Acolhedora</b>, <b>reverente</b>, <b>clara e direta</b> e <b>bíblica</b>.</p><p class="ok-txt">Sim: "Você está convidado para o culto de ação de graças neste domingo, às 19h."</p><p class="alerta-txt">Não: "Eaí galera, bora pro culto domingo!!!"</p></div>
+          <div><h4>Logo</h4><p>A assinatura horizontal é a prioritária. Na dúvida, use <b>logo branca sobre azul petróleo</b>. Tamanho mínimo digital: 120 px de largura. Perfil das redes: @ipbjardimcamburi.</p></div>
+        </div></section>`;
+  }
+
+  // ================== CONFIGURAÇÕES ==================
+  function vConfig() {
+    const c = Store.cfg || {}, cf = db.config;
+    const lista = (k, l, ajuda) => `<div class="campo larg"><label for="cfg_${k}">${l}</label><textarea id="cfg_${k}" name="${k}" rows="5">${esc((cf[k] || []).join('\n'))}</textarea><small>${ajuda || 'Um item por linha.'}</small></div>`;
+    return `
+      <div class="grade-2">
+        <section class="cartao"><h3>Sincronização com o GitHub</h3>
+          <p class="mudo">Os dados ficam criptografados no arquivo <code>data/db.enc.json</code> do seu repositório. Para gravar, o portal precisa de um token do GitHub. Ele fica guardado só neste aparelho, cifrado com a sua senha.</p>
+          <form id="form-gh" class="form-grade">
+            ${UI.campo({ k: 'owner', l: 'Usuário do GitHub' }, c.owner)}${UI.campo({ k: 'repo', l: 'Repositório' }, c.repo)}
+            ${UI.campo({ k: 'branch', l: 'Branch', ph: 'main' }, c.branch || 'main')}
+            ${UI.campo({ k: 'token', l: 'Token (fine-grained, permissão Contents: read and write)', t: 'password', classe: 'larg', ajuda: 'GitHub › Settings › Developer settings › Fine-grained tokens. Dê acesso só a este repositório.' }, c.token)}
+          </form>
+          <div class="acoes-form"><button class="btn" data-acao="testar-gh">Testar conexão</button><button class="btn prim" data-acao="salvar-gh">Salvar e sincronizar</button></div>
+          <p>${Store.pendente ? '<span class="alerta-txt">Há alterações ainda não enviadas ao GitHub.</span>' : '<span class="ok-txt">Tudo sincronizado.</span>'}</p></section>
+        <section class="cartao"><h3>Senha</h3><p class="mudo">A mesma senha abre o portal e criptografa os dados. Se esquecer, não há como recuperar: guarde-a num gerenciador de senhas.</p>
+          <form id="form-senha" class="form-grade">${UI.campo({ k: 'nova', l: 'Nova senha (mín. 10 caracteres)', t: 'password' })}${UI.campo({ k: 'conf', l: 'Repita a senha', t: 'password' })}</form>
+          <div class="acoes-form"><button class="btn prim" data-acao="trocar-senha">Trocar senha</button></div>
+          <h3>Backup</h3><div class="acoes-form"><button class="btn" data-acao="backup">Baixar backup (criptografado)</button><button class="btn" data-acao="restaurar">Restaurar backup</button></div></section>
+      </div>
+      <section class="cartao"><h3>Listas do portal</h3>
+        <form id="form-cfg" class="form-grade">
+          ${lista('ministerios', 'Ministérios e sociedades', 'Um por linha. Deixe "Outros" na lista para pedidos de grupos não listados.')}
+          ${lista('linhas', 'Linhas editoriais')}${lista('formatos', 'Formatos')}${lista('redes', 'Redes')}
+          ${UI.campo({ k: 'prazoMinimoDias', l: 'Antecedência mínima para pedidos (dias)', t: 'number' }, cf.prazoMinimoDias)}
+        </form><div class="acoes-form"><button class="btn prim" data-acao="salvar-cfg">Salvar listas</button></div></section>`;
+  }
+
+  // ================== AÇÕES ==================
+  const A = {
+    fechar: () => UI.fechar(),
+    sair: () => { if (salvar.pendente() && !confirm('Há alterações ainda sendo salvas. Sair mesmo assim?')) return; Store.sair(); },
+    menu: () => document.body.classList.toggle('menu-aberto'),
+    'novo-post': (el) => editarPost(null, { data: el.dataset.data || U.hoje() }),
+    'editar-post': (el) => editarPost(el.dataset.id),
+    'salvar-post': salvarPost,
+    'excluir-post': (el) => { if (!confirm('Excluir este post?')) return; db.posts = db.posts.filter((p) => p.id !== el.dataset.id); salvar('Exclui post'); UI.fechar(); render(); },
+    'duplicar-post': (el) => { const p = db.posts.find((x) => x.id === el.dataset.id); const n = { ...structuredClone(p), id: U.id(), status: 'Ideia', link: '', metricas: {}, titulo: p.titulo + ' (cópia)' }; db.posts.push(n); salvar('Duplica post'); editarPost(n.id); },
+    'copiar-legenda': () => U.copiar($('#form-post [name=legenda]').value),
+    copiar: (el) => U.copiar(el.dataset.texto),
+    'post-de-evento': (el) => {
+      const e = db.eventos.find((x) => x.id === el.dataset.id);
+      const sugest = U.addDias(e.data, -7) < U.hoje() ? U.hoje() : U.addDias(e.data, -7);
+      const linha = db.config.linhas.find((l) => /agenda|convite|programa/i.test(l)) || '';
+      editarPost(null, { titulo: `Divulgação: ${e.titulo.replace(/^\d{1,2}h\d{0,2}( às ?\d{1,2}h\d{0,2})? – /, '').slice(0, 80)}`, data: sugest, eventoId: e.id, linha, formato: 'Feed (imagem)', notas: `Evento em ${U.fmt(e.data, { ano: true })}${e.hora ? ' às ' + e.hora : ''}. Considere também stories de lembrete na véspera.` });
+    },
+    'post-de-data': (el) => {
+      const d = datasAno(+el.dataset.data.slice(0, 4)).find((x) => x.id === el.dataset.id);
+      editarPost(null, { titulo: d.nome.split(' — ')[0], data: d.mensal ? U.hoje() > d.inicio ? U.hoje() : d.inicio : d.inicio, dataComemorativa: d.id, linha: db.config.linhas.find((l) => /data|comemor/i.test(l)) || '', notas: d.ideia || '' });
+    },
+    'post-de-demanda': (el) => { const d = db.demandas.find((x) => x.id === el.dataset.id); editarPost(null, { titulo: d.titulo, demandaId: d.id, eventoId: d.eventoId || '', redes: d.redes?.length ? d.redes.filter((r) => db.config.redes.includes(r)) : ['Instagram', 'Facebook'], formato: (d.formatos || [])[0] || '', data: d.prazoPublicacao && d.prazoPublicacao >= U.hoje() ? d.prazoPublicacao : U.hoje(), notas: [d.objetivo, d.textoBase].filter(Boolean).join('\n') }); },
+    'abrir-dia': (el, ev) => { if (ev.target.closest('[data-acao=editar-post]')) return; abrirDia(el.dataset.data); },
+    mes: (el) => { estado.mes = el.dataset.ir; render(); },
+    'vista-cal': (el) => { estado.vistaCal = el.dataset.v; render(); },
+    'exportar-mes': (el) => exportarPostsCSV(db.posts.filter((p) => (p.data || '').startsWith(el.dataset.mes)), `planejamento-${el.dataset.mes}.csv`),
+    'exportar-posts': () => exportarPostsCSV(db.posts, 'publicacoes-ipjc.csv'),
+    'novo-evento': (el) => editarEvento(null, { data: el.dataset.data || U.hoje() }),
+    'editar-evento': (el) => editarEvento(el.dataset.id),
+    'salvar-evento': () => {
+      const f = $('#form-evento'), o = UI.lerForm(f, UI._camposEvento);
+      if (!o.titulo || !o.data) { UI.toast('Preencha programação e data.'); return; }
+      let e = db.eventos.find((x) => x.id === f.dataset.id);
+      if (!e) { e = { id: U.id() }; db.eventos.push(e); }
+      Object.assign(e, o);
+      if (f.resolver?.checked) e.alerta = '';
+      salvar(`Programação: ${e.titulo.slice(0, 50)}`); UI.fechar(); render();
+    },
+    'excluir-evento': (el) => { if (!confirm('Excluir esta programação?')) return; db.eventos = db.eventos.filter((e) => e.id !== el.dataset.id); salvar('Exclui programação'); UI.fechar(); render(); },
+    'importar-agenda': importarAgenda,
+    'nova-demanda': () => { location.hash = '#demandas/nova'; },
+    'editar-demanda': (el) => { const d = db.demandas.find((x) => x.id === el.dataset.id); $('#conteudo').innerHTML = formDemanda(d); },
+    'salvar-demanda': salvarDemanda,
+    'briefing-whats': () => UI.modal({ titulo: 'Formulário para WhatsApp', largura: 'larga', corpo: `<div class="barra"><select id="tipo-whats">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}">${esc(t.nome)}</option>`).join('')}</select></div><pre class="whats" id="prev-whats">${esc(textoWhats('evento'))}</pre>`, rodape: '<span class="espaco"></span><button class="btn prim" data-acao="copiar-whats">Copiar</button>' }),
+    'copiar-whats': () => U.copiar($('#prev-whats').textContent),
+    'cobrar-info': (el) => U.copiar(textoWhats(db.demandas.find((x) => x.id === el.dataset.id).tipo, db.demandas.find((x) => x.id === el.dataset.id))),
+    'ano-datas': (el) => { estado.filtros.datas.ano = +el.dataset.ano; render(); },
+    'ocultar-data': (el) => { const id = el.dataset.id; db.datasOcultas = db.datasOcultas.includes(id) ? db.datasOcultas.filter((x) => x !== id) : [...db.datasOcultas, id]; salvar('Datas ocultas'); render(); },
+    'nota-data': (el) => { const t = prompt('Ideia de conteúdo para esta data:', db.datasNotas[el.dataset.k] || ''); if (t == null) return; db.datasNotas[el.dataset.k] = t; salvar('Ideia para data'); render(); },
+    'nova-data': () => {
+      const campos = [{ k: 'nome', l: 'Nome da data', obrig: true, classe: 'larg' }, { k: 'md', l: 'Dia e mês', t: 'date', ajuda: 'O ano escolhido é ignorado se a data se repetir todo ano.' }, { k: 'repete', l: 'Repete todo ano', t: 'bool' }, { k: 'ideia', l: 'Ideia de conteúdo', t: 'area', classe: 'larg' }];
+      UI.modal({ titulo: 'Nova data da IPJC', corpo: `<form id="form-data" class="form-grade">${campos.map((f) => UI.campo(f, f.k === 'repete' ? true : '')).join('')}</form>`, rodape: '<span class="espaco"></span><button class="btn prim" data-acao="salvar-data">Salvar</button>' });
+      UI._camposData = campos;
+    },
+    'salvar-data': () => {
+      const o = UI.lerForm($('#form-data'), UI._camposData);
+      if (!o.nome || !o.md) { UI.toast('Preencha nome e data.'); return; }
+      db.datasCustom.push({ id: 'ipjc-' + U.id(), cat: 'igreja', nome: o.nome, ideia: o.ideia, regra: { r: 'data', md: o.md.slice(5), ano: o.repete ? null : +o.md.slice(0, 4) } });
+      salvar('Nova data'); UI.fechar(); render();
+    },
+    'excluir-data': (el) => { if (!confirm('Excluir esta data?')) return; db.datasCustom = db.datasCustom.filter((d) => d.id !== el.dataset.id); salvar('Exclui data'); render(); },
+    'salvar-metricas': salvarMetricas,
+    'importar-csv': importarCSV,
+    'confirmar-csv': confirmarCSV,
+    periodo: (el) => { Object.assign(estado.filtros.rel, { ini: el.dataset.ini, fim: el.dataset.fim }); render(); },
+    imprimir: () => window.print(),
+    'copiar-relatorio': () => U.copiar(textoRelatorio()),
+    'limpar-checks': () => $$('.checklist input').forEach((i) => (i.checked = false)),
+    'testar-gh': async () => {
+      const c = UI.lerForm($('#form-gh'), [{ k: 'owner' }, { k: 'repo' }, { k: 'branch' }, { k: 'token' }]);
+      try { const r = await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}`, { headers: { Authorization: `Bearer ${c.token}` } }); const j = await r.json(); if (!r.ok) throw new Error(j.message); UI.toast(j.permissions?.push ? 'Conexão OK, com permissão de escrita.' : 'Repositório encontrado, mas o token não tem permissão de escrita.'); }
+      catch (e) { alert('Não consegui acessar: ' + e.message); }
+    },
+    'salvar-gh': async () => { Object.assign(Store.cfg, UI.lerForm($('#form-gh'), [{ k: 'owner' }, { k: 'repo' }, { k: 'branch' }, { k: 'token' }])); await Store.salvarConfig(); await Store.salvar('Sincroniza dados'); render(); },
+    'trocar-senha': async () => {
+      const f = $('#form-senha'), n = f.nova.value, c = f.conf.value;
+      if (n.length < 10) return alert('Use pelo menos 10 caracteres.');
+      if (n !== c) return alert('As senhas não conferem.');
+      if (!confirm('Trocar a senha agora? Os dados serão criptografados de novo com a nova senha.')) return;
+      const ok = await Store.trocarSenha(n); f.reset();
+      alert(ok ? 'Senha trocada e dados enviados ao GitHub.' : 'Senha trocada neste aparelho. Sincronize com o GitHub para valer nos outros aparelhos.');
+    },
+    backup: async () => U.baixar(`backup-portal-ipjc-${U.hoje()}.json`, JSON.stringify(await Cripto.cifrar(db, Store.senha))),
+    restaurar: () => {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = '.json';
+      i.onchange = async () => { try { const p = JSON.parse(await i.files[0].text()); const novo = await Cripto.decifrar(p, prompt('Senha do backup:') || ''); if (!confirm('Substituir todos os dados atuais pelo backup?')) return; Migrar(novo); Object.keys(db).forEach((k) => delete db[k]); Object.assign(db, novo); salvar('Restaura backup'); render(); } catch { alert('Não foi possível abrir o backup (senha errada ou arquivo inválido).'); } };
+      i.click();
+    },
+    'salvar-cfg': () => {
+      const f = $('#form-cfg');
+      for (const k of ['ministerios', 'linhas', 'formatos', 'redes']) db.config[k] = f[k].value.split('\n').map((s) => s.trim()).filter(Boolean);
+      db.config.prazoMinimoDias = Number(f.prazoMinimoDias.value) || 10;
+      salvar('Atualiza listas'); UI.toast('Listas salvas.'); render();
+    },
+  };
+
+  function importarAgenda() {
+    UI.modal({
+      titulo: 'Importar programações', largura: 'larga',
+      corpo: `<p>Cole as linhas da agenda no formato <code>DD – Dia – Programação</code>, com o nome do mês em uma linha antes (ex.: <code>MARÇO</code>). É o mesmo formato do documento da agenda anual.</p>
+        <div class="form-grade">${UI.campo({ k: 'ano', l: 'Ano', t: 'number' }, +U.hoje().slice(0, 4) + 1)}</div>
+        <textarea id="agenda-txt" rows="12" placeholder="JANEIRO&#10;03 – Domingo – 9h – Culto…"></textarea>`,
+      rodape: '<span class="espaco"></span><button class="btn prim" id="btn-imp-ag">Importar</button>',
+      aoAbrir: (m) => m.querySelector('#btn-imp-ag').addEventListener('click', () => {
+        const ano = +m.querySelector('[name=ano]').value, txt = m.querySelector('#agenda-txt').value;
+        const novos = parseAgenda(txt, ano);
+        if (!novos.length) return alert('Não reconheci nenhuma linha.');
+        db.eventos.push(...novos); salvar(`Importa ${novos.length} programações`); UI.fechar(); UI.toast(`${novos.length} programações importadas.`); render();
+      }),
+    });
+  }
+  function parseAgenda(txt, ano) {
+    const MES = U.MESES.map((m) => m.toUpperCase());
+    let mes = -1; const out = [];
+    for (let l of txt.split('\n')) {
+      l = l.trim().replace(/\s+/g, ' '); if (!l) continue;
+      const mi = MES.indexOf(l.toUpperCase().replace(/[^A-ZÇ]/g, '')); if (mi >= 0) { mes = mi; continue; }
+      const m = l.match(/^(\d{1,2})(?:\s*(?:a|e)\s*(\d{1,2}))?\s*[-–]\s*(.*)$/); if (!m || mes < 0) continue;
+      const pad = (n) => String(n).padStart(2, '0');
+      let resto = m[3].replace(/^(domingo|segunda|terça|quarta|quinta|sexta|sábado)(-feira)?\s*[-–]?\s*/i, '');
+      const hora = (resto.match(/\b\d{1,2}h\d{0,2}\b/) || [''])[0];
+      out.push({ id: U.id(), data: `${ano}-${pad(mes + 1)}-${pad(m[1])}`, fim: m[2] ? `${ano}-${pad(mes + 1)}-${pad(m[2])}` : '', hora, titulo: resto, ministerio: (resto.match(/\(([^()]+)\)\.?$/) || [])[1] || 'Igreja (geral)', tipo: /^feriado/i.test(resto) ? 'feriado' : /Culto, 10h50/.test(resto) ? 'rotina' : 'evento', divulgar: !/^feriado/i.test(resto), alerta: '', obs: '' });
+    }
+    return out;
+  }
+  function exportarPostsCSV(lista, nome) {
+    const cols = ['data', 'hora', 'titulo', 'status', 'redes', 'formato', 'linha', 'legenda', 'link', 'alcance', 'interacoes'];
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const linhas = [cols.join(';'), ...lista.sort((a, b) => (a.data || '').localeCompare(b.data || '')).map((p) => [p.data, p.hora, p.titulo, p.status, (p.redes || []).join(', '), p.formato, p.linha, p.legenda, p.link, p.metricas?.alcance, engaj(p)].map(q).join(';'))];
+    U.baixar(nome, '﻿' + linhas.join('\n'), 'text/csv;charset=utf-8');
+  }
+
+  function onClick(e) {
+    const el = e.target.closest('[data-acao]');
+    if (!el || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'button')) return;
+    const fn = A[el.dataset.acao]; if (!fn) return;
+    if (el.tagName === 'A' && !el.getAttribute('href')?.startsWith('#')) return;
+    e.preventDefault(); fn(el, e);
+  }
+  function onChange(e) {
+    const t = e.target;
+    if (t.dataset.camada) { estado.camadas[t.dataset.camada] = t.checked; render(); return; }
+    const fil = t.closest('[data-filtro]');
+    if (fil && t.dataset.f) { const f = estado.filtros[fil.dataset.filtro]; f[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; if (t.type !== 'search') render(); return; }
+    if (t.dataset.acaoChange === 'tipo-dem') { const f = $('#form-dem'); const atual = UI.lerForm(f, CAMPOS_DEM.map((x) => ({ ...x, opcoes: x.opcoes ? opc(x) : undefined })).filter((x) => f.querySelector(`[name="${x.k}"]`))); $('#campos-dem').innerHTML = camposDemHTML(t.value, atual); return; }
+    if (t.dataset.acaoChange === 'check-dem') {
+      const d = db.demandas.find((x) => x.id === t.dataset.id); d.check = d.check || {}; d.check[t.dataset.item] = t.checked;
+      if (t.checked && d.status === 'Nova') d.status = 'Em produção';
+      salvar('Checklist da demanda'); render(); return;
+    }
+    if (t.id === 'tipo-whats') { $('#prev-whats').textContent = textoWhats(t.value); return; }
+  }
+  function onInput(e) {
+    const t = e.target;
+    if (t.name === 'legenda' && t.closest('#form-post')) { $('#rev-legenda').innerHTML = legendaInfo(t.value); return; }
+    if (t.id === 'rev-texto') { $('#rev-saida').innerHTML = legendaInfo(t.value); return; }
+    if (t.type === 'search' && t.dataset.f) {
+      const fil = t.closest('[data-filtro]'); estado.filtros[fil.dataset.filtro][t.dataset.f] = t.value;
+      clearTimeout(onInput._t); onInput._t = setTimeout(() => { const pos = t.selectionStart; render(); const n = $(`[data-filtro=${fil.dataset.filtro}] [data-f=${t.dataset.f}]`); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250);
+      return;
+    }
+    if (t.classList.contains('editavel')) { db.relNotas = db.relNotas || {}; db.relNotas[t.dataset.rel] = t.innerText; salvar('Notas de relatório'); }
+  }
+
+  // ================== LOGIN ==================
+  function telaLogin(erro = '') {
+    document.body.innerHTML = `
+      <div class="login"><form id="form-login" class="login-caixa">
+        <img src="assets/logo-branco.png" alt="" onerror="this.remove()">
+        <span class="rel-igreja">Igreja Presbiteriana em Jardim Camburi</span>
+        <h1>Portal de Comunicação</h1>
+        <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required autofocus>
+        ${erro ? `<p class="erro-login">${esc(erro)}</p>` : ''}
+        <button class="btn prim" type="submit">Entrar</button>
+        <p class="versiculo">"Passará o céu e a terra, mas as minhas palavras não hão de passar."<br><b>Lucas 21.33</b></p>
+      </form></div>`;
+    $('#form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Abrindo…';
+      try { db = await Store.entrar($('#senha').value); montar(); if (db.precisaTrocarSenha) { location.hash = '#config'; setTimeout(() => alert('Bem-vinda! Primeiro passo: configure o GitHub e troque a senha provisória (em Configurações).'), 100); } }
+      catch (err) { telaLogin(err.message); }
+    });
+  }
+  // a flag de senha provisória sai quando a senha é trocada
+  const trocar = Store.trocarSenha.bind(Store);
+  Store.trocarSenha = (n) => { delete db.precisaTrocarSenha; return trocar(n); };
+
+  telaLogin();
+})();
