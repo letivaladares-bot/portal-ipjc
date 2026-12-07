@@ -167,7 +167,8 @@
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') UI.fechar(); });
     window.addEventListener('beforeunload', (e) => { if (salvar.pendente()) { e.preventDefault(); e.returnValue = ''; } });
-    if (Store.pendente) UI.status('Há alterações salvas só neste aparelho. Abra Configurações para sincronizar.', 'aviso');
+    if (Store.senhaDivergente) UI.status('A senha nova está só neste aparelho. Em Configurações, cole o token do GitHub e clique em Salvar e sincronizar.', 'aviso');
+    else if (Store.pendente) UI.status('Há alterações salvas só neste aparelho. Abra Configurações para sincronizar.', 'aviso');
     render();
   }
 
@@ -1050,9 +1051,10 @@
       const f = $('#form-senha'), n = f.nova.value, c = f.conf.value;
       if (n.length < 10) return alert('Use pelo menos 10 caracteres.');
       if (n !== c) return alert('As senhas não conferem.');
+      if (!Store.cfg.token || !Store.cfg.owner) return alert('Antes de trocar a senha, configure a sincronização com o GitHub (logo acima) e clique em Salvar e sincronizar. Assim a senha nova vale no GitHub e em todos os aparelhos.');
       if (!confirm('Trocar a senha agora? Os dados serão criptografados de novo com a nova senha.')) return;
       const ok = await Store.trocarSenha(n); f.reset();
-      alert(ok ? 'Senha trocada e dados enviados ao GitHub.' : 'Senha trocada neste aparelho. Sincronize com o GitHub para valer nos outros aparelhos.');
+      alert(ok ? 'Senha trocada e dados enviados ao GitHub. Use a senha nova em todos os aparelhos.' : 'Não consegui enviar ao GitHub, então a senha NÃO foi trocada. Continue usando a senha atual, confira o token e tente de novo.');
     },
     backup: async () => U.baixar(`backup-portal-ipjc-${U.hoje()}.json`, JSON.stringify(await Cripto.cifrar(db, Store.senha))),
     restaurar: () => {

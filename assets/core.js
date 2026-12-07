@@ -73,22 +73,36 @@
     async entrar(senha) {
       // 1) config local (token etc.), cifrada com a mesma senha
       const cfgSalva = localStorage.getItem(LS_CFG);
+      let cfgAbriu = false;
       if (cfgSalva) {
-        try { this.cfg = await decifrar(JSON.parse(cfgSalva), senha); }
-        catch { throw new Error('Senha incorreta.'); }
-      } else this.cfg = { ...repoPadrao(), branch: 'main', token: '' };
+        try { this.cfg = await decifrar(JSON.parse(cfgSalva), senha); cfgAbriu = true; } catch {}
+      }
+      if (!cfgAbriu) this.cfg = { ...repoPadrao(), branch: 'main', token: '' };
 
       // 2) dados: remoto e cópia local; usa o mais recente
       const remoto = await this.lerRemoto();
       let dbRemoto = null, dbLocal = null;
       if (remoto) {
-        try { dbRemoto = await decifrar(remoto.pacote, senha); this.sha = remoto.sha; }
-        catch { if (!cfgSalva) throw new Error('Senha incorreta.'); throw new Error('A senha abriu suas configurações, mas não os dados do repositório. Os dados podem ter sido salvos com outra senha.'); }
+        try { dbRemoto = await decifrar(remoto.pacote, senha); this.sha = remoto.sha; } catch {}
       }
       const copia = localStorage.getItem(LS_COPIA);
       if (copia) { try { const c = JSON.parse(copia); dbLocal = await decifrar(c.pacote, senha); this.pendente = !!c.pendente; } catch {} }
 
-      if (dbLocal && this.pendente && (!dbRemoto || (dbLocal.updatedAt || '') > (dbRemoto.updatedAt || ''))) this.db = dbLocal;
+      this.senhaDivergente = false;
+      if (!dbRemoto && !dbLocal) throw new Error('Senha incorreta.');
+      if (cfgSalva && !cfgAbriu) {
+        // A senha abre os dados do GitHub, mas este aparelho guardou as configurações com outra senha
+        // (por exemplo, a senha foi trocada aqui sem sincronizar). Guarda a cópia antiga antes de seguir.
+        if (!confirm('Esta senha abre os dados do GitHub, mas este aparelho tem configurações salvas com outra senha (provavelmente a senha nova, trocada sem sincronizar).\n\nSe você trocou a senha neste aparelho, cancele e entre com a senha nova.\n\nEntrar mesmo assim com esta senha? O token do GitHub precisará ser colado de novo.')) throw new Error('Entre com a senha nova que você definiu neste aparelho.');
+        if (copia) localStorage.setItem(LS_COPIA + '.anterior', copia);
+        localStorage.removeItem(LS_COPIA);
+        dbLocal = null; this.pendente = false;
+      }
+      if (remoto && !dbRemoto) {
+        // Os dados deste aparelho estão com uma senha diferente da do GitHub (troca de senha ainda não enviada).
+        // Usa a cópia local e envia ao GitHub na próxima sincronização.
+        this.db = dbLocal; this.sha = remoto.sha; this.pendente = true; this.senhaDivergente = true;
+      } else if (dbLocal && this.pendente && (!dbRemoto || (dbLocal.updatedAt || '') > (dbRemoto.updatedAt || ''))) this.db = dbLocal;
       else { this.db = dbRemoto || dbLocal; this.pendente = false; }
       if (!this.db) throw new Error('Nenhum dado encontrado. Confira se o arquivo data/db.enc.json existe no repositório.');
       this.senha = senha;
@@ -114,7 +128,7 @@
         const r = await gh(this.cfg, 'PUT', { message: msg, content: paraB64(JSON.stringify(pacote)), branch: this.cfg.branch || 'main', ...(atual ? { sha: atual.sha } : {}) });
         this.sha = r.content.sha;
         localStorage.setItem(LS_COPIA, JSON.stringify({ pacote, pendente: false }));
-        this.pendente = false;
+        this.pendente = false; this.senhaDivergente = false;
         UI.status('Salvo no GitHub ✓', 'ok');
         return true;
       } catch (e) {
@@ -125,9 +139,14 @@
     },
 
     async trocarSenha(nova) {
+      // Só vale se chegar ao GitHub; senão volta para a senha anterior, para os aparelhos não ficarem desencontrados.
+      const antiga = this.senha;
       this.senha = nova;
+      const ok = await this.salvar('Troca a senha do portal');
+      if (!ok) { this.senha = antiga; await this.salvar(); return false; }
       await this.salvarConfig();
-      return this.salvar('Troca a senha do portal');
+      this.senhaDivergente = false;
+      return true;
     },
 
     sair() { this.senha = null; this.db = null; location.reload(); },
