@@ -1147,10 +1147,18 @@
         <h1>Portal de Comunicação</h1>
         <input type="text" name="username" value="ipjc-portal" autocomplete="username" hidden>
         <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required autofocus>
+        <label class="ver-senha"><input type="checkbox" id="ver-senha"> Mostrar senha</label>
         ${erro ? `<p class="erro-login">${esc(erro)}</p>` : ''}
         <button class="btn prim" type="submit">Entrar</button>
+        ${erro ? `<button class="link-limpar" type="button" id="limpar-aparelho">Não consegue entrar? Limpar os dados guardados neste aparelho</button>` : ''}
         <p class="versiculo">"Passará o céu e a terra, mas as minhas palavras não hão de passar."<br><b>Lucas 21.33</b></p>
       </form></div>`;
+    $('#ver-senha').addEventListener('change', (e) => { $('#senha').type = e.target.checked ? 'text' : 'password'; });
+    $('#limpar-aparelho')?.addEventListener('click', () => {
+      if (!confirm('Isto apaga deste aparelho as configurações e a cópia local (o token precisará ser colado de novo). Os dados no GitHub não são alterados.\n\nDepois, entre com a senha que está valendo no GitHub.\n\nLimpar agora?')) return;
+      for (const k of ['ipjc.cfg', 'ipjc.copia']) { const v = localStorage.getItem(k); if (v) localStorage.setItem(k + '.anterior', v); localStorage.removeItem(k); }
+      telaLogin(''); alert('Pronto. Agora entre com a senha que está valendo no GitHub.');
+    });
     $('#form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Abrindo…';
