@@ -195,7 +195,15 @@
     // CSV simples com aspas, ; ou ,
     csv: (txt) => {
       txt = txt.replace(/^﻿/, '');
-      const sep = (txt.split('\n')[0].match(/;/g) || []).length > (txt.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+      // Exportações do Meta às vezes começam com "sep=," indicando o separador.
+      let sep = null;
+      const ms = txt.match(/^"?sep=(.)"?\r?\n/i);
+      if (ms) { sep = ms[1]; txt = txt.slice(ms[0].length); }
+      if (!sep) {
+        const amostra = txt.split('\n').slice(0, 5).join('\n');
+        const conta = (c) => (amostra.match(new RegExp(c === '\t' ? '\\t' : c, 'g')) || []).length;
+        sep = [',', ';', '\t'].sort((a, b) => conta(b) - conta(a))[0];
+      }
       const linhas = []; let campo = '', linha = [], q = false;
       for (let i = 0; i < txt.length; i++) {
         const c = txt[i];

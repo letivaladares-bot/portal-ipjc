@@ -10,18 +10,19 @@ Portal pessoal para planejar e acompanhar as redes sociais da Igreja Presbiteria
 - **Demandas**: briefing padronizado por tipo de pedido, lista do que falta saber, checklist de produção e um botão que gera a mensagem de WhatsApp pedindo as informações que faltam.
 - **Publicações e legendas**: o histórico do que foi publicado, com busca nas legendas para reaproveitar textos.
 - **Datas comemorativas**: o calendário oficial da IPB, as datas cristãs móveis, as campanhas de conscientização de cada mês e datas civis, com uma ideia de conteúdo para cada uma. As datas são calculadas para qualquer ano.
-- **Métricas**: números mensais por rede, análise do que deu certo ou não, e importação do CSV do Meta Business Suite.
+- **Métricas**: números mensais por rede, análise do que deu certo ou não, e importação dos arquivos exportados do Meta, do YouTube Studio e do Spotify.
 - **Relatórios**: relatório mensal de métricas e relatório para o Conselho, prontos para salvar em PDF ou copiar como texto.
 - **Checklists e marca**: revisor de legenda com as regras do manual (sem emojis, referência bíblica por extenso etc.), checklist antes de publicar e consulta rápida de cores e fontes.
 
-## Métricas do Meta: casamento automático
+## Importar dados das redes
 
-Em **Métricas › Importar CSV**, envie o arquivo exportado do Meta Business Suite (Conteúdo › Exportar dados, um arquivo por rede ou os dois juntos). O portal liga cada linha ao post certo do calendário nesta ordem:
-1. pelo **link** do post (por isso vale colar o link no post assim que publicar);
-2. pelo **início da legenda**, com até 2 dias de diferença;
-3. pela **data**, quando há um único post daquela rede no dia.
+Em **Métricas › Importar dados das redes**, selecione **vários arquivos de uma vez**. O portal reconhece cada um:
+- **Meta, posts** (Insights › Conteúdo › Exportar): métricas de cada post do Instagram e do Facebook.
+- **Meta, visão geral** (Insights › Visão geral › Exportar): números do perfil por dia (alcance, seguidores, visitas…), somados por mês.
+- **YouTube Studio** (Análises › Modo avançado › Exportar › CSV): pode enviar o .zip inteiro. A linha *Total* vira os números do mês aberto em Métricas; cada vídeo é ligado ao post do calendário.
+- **Spotify for Creators** (episódios): reproduções e ouvintes de cada episódio.
 
-Antes de gravar, aparece uma prévia com o que casou e o que ficou sem par. Instagram e Facebook do mesmo post são somados, e o post passa para *Publicado*.
+Cada post, vídeo ou episódio é ligado ao post certo do calendário pelo **link**, pelo **texto** (legenda ou título) ou pela **data** (quando há um único post daquela rede no dia). Antes de gravar, aparece uma prévia. Se algum arquivo não for reconhecido, o portal avisa: me envie o arquivo para eu ensinar o formato.
 
 ## Sugestões e análise com o Claude
 
@@ -39,7 +40,7 @@ O portal abre em tela cheia, com a barra inferior Painel, Calendário, **+**, De
 
 ## Demandas que não são post
 
-Além dos tipos digitais, há **Material impresso** (banner, faixa, cartaz, flyer), **Lembrança / brinde** e **Slides / telão**. Esses pedem tamanho, quantidade, material, local de uso, orçamento e fornecedor, e têm checklist de produção próprio (arquivo para gráfica, prova, retirada). Use **Marcar como entregue** ao concluir. Os prazos aparecem na camada *Prazos de demandas* do calendário e no relatório do Conselho, na seção *Peças e materiais entregues*.
+Além dos tipos digitais, há **Material impresso** (banner, faixa, cartaz, flyer), **Lembrança / brinde** e **Slides / telão**. Esses pedem tamanho, quantidade, material, local de uso, orçamento e fornecedor, e têm checklist de produção próprio (arquivo para gráfica, prova, retirada). Use **Marcar como entregue** ao concluir. Para algo feito sem pedido formal (uma arte para o WhatsApp, slides de última hora), use **Registrar algo já feito**, em Demandas ou no botão **+**. Os prazos aparecem na camada *Prazos de demandas* do calendário e no relatório do Conselho, na seção *Artes, materiais e demandas atendidas*, com o resumo por tipo, a lista do que foi entregue e o que está em andamento.
 
 ## Como a senha protege os dados
 
