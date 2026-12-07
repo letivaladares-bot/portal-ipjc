@@ -41,5 +41,8 @@ const base = await subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, [
 const key = await subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
 const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(db)));
 fs.mkdirSync('data', { recursive: true });
-fs.writeFileSync('data/db.enc.json', JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+const pacote = JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) });
+fs.writeFileSync('data/db.enc.json', pacote);
+// cópia para abrir o portal direto do computador (file://), onde o navegador bloqueia ler o .json
+fs.writeFileSync('data/db-inicial.js', `// Cópia criptografada dos dados iniciais, para abrir o index.html direto do computador.\nwindow.DB_INICIAL = ${pacote};\n`);
 console.error(`data/db.enc.json criado: ${eventos.length} programações, ${temas.length} temas.`);

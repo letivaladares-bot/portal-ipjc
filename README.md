@@ -37,11 +37,16 @@ O repositório precisa ser **público** para o GitHub Pages funcionar no plano g
 
 O token fica salvo só no navegador daquele aparelho, cifrado com a sua senha. Em outro aparelho (celular, por exemplo), basta entrar com a senha e colar o token de novo uma vez.
 
+## Testar no computador antes de publicar
+
+Dá para abrir o `index.html` com duplo clique e entrar com a senha. Só tenha em mente que, aberto assim, o que você cadastrar fica guardado **apenas naquele navegador**, separado do portal publicado. Use esse modo para conhecer o portal. Para o uso do dia a dia, use o endereço do GitHub Pages com o token configurado: assim tudo fica salvo no repositório e aparece em qualquer aparelho.
+
 ## Logo
 
-Para o logo aparecer no menu e nos relatórios, coloque no repositório:
-- `assets/logo.png`: versão colorida ou branca, horizontal (aparece no menu escuro e no cabeçalho dos relatórios). A versão branca fica melhor no menu.
-- `assets/logo-branco.png` (opcional): aparece na tela de senha.
+Os arquivos em `assets/` foram gerados a partir do arquivo vetorial do logo, nas cores do manual de marca:
+- `logo.svg`: versão colorida (azul #2A5F6F, verde #4A7C3F, grafite #3A3835). Aparece na tela de senha e nos relatórios.
+- `logo-branco.svg`: versão branca, para o menu escuro.
+- `simbolo.svg`: só o símbolo, usado como ícone da aba do navegador.
 
 ## Rotina sugerida
 

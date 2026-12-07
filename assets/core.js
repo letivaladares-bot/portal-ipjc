@@ -57,9 +57,17 @@
           return { pacote: JSON.parse(deB64(j.content)), sha: j.sha };
         } catch (e) { if (e.status !== 404) console.warn(e); if (e.status === 404) return null; }
       }
-      const r = await fetch(`${CAMINHO}?t=${Date.now()}`);
-      if (!r.ok) return null;
-      return { pacote: await r.json(), sha: null };
+      // Aberto pelo site (GitHub Pages): lê o arquivo publicado.
+      if (location.protocol !== 'file:') {
+        try {
+          const r = await fetch(`${CAMINHO}?t=${Date.now()}`);
+          if (r.ok) return { pacote: await r.json(), sha: null };
+        } catch (e) { console.warn(e); }
+      }
+      // Aberto direto do computador (duplo clique no index.html): o navegador bloqueia
+      // a leitura do .json, então usa a cópia carregada por data/db-inicial.js.
+      if (window.DB_INICIAL) return { pacote: window.DB_INICIAL, sha: null };
+      return null;
     },
 
     async entrar(senha) {

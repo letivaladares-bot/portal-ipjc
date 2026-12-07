@@ -55,10 +55,9 @@ input[type=checkbox] { width: auto; accent-color: var(--petroleo); }
 /* ---------- Layout ---------- */
 .app { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
 .lateral { align-self: start; background: var(--noite); color: #dbe7ea; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.marca { display: flex; align-items: center; gap: .7rem; padding: 1.3rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.08); }
-.marca img { height: 34px; }
-.marca strong { display: block; color: #fff; font-size: 1.15rem; letter-spacing: .04em; }
-.marca span { font-size: .78rem; color: var(--azul-claro); letter-spacing: .12em; text-transform: uppercase; }
+.marca { display: flex; flex-direction: column; gap: .7rem; padding: 1.4rem 1.3rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.08); text-decoration: none; }
+.marca img { width: 170px; height: auto; }
+.marca span { font-size: .7rem; color: var(--azul-claro); letter-spacing: .16em; text-transform: uppercase; }
 .lateral nav { display: flex; flex-direction: column; padding: .8rem .6rem; gap: 2px; overflow: auto; }
 .lateral nav a { color: #c9d9dd; text-decoration: none; padding: .55rem .7rem; border-radius: 8px; display: flex; gap: .65rem; align-items: center; font-size: .92rem; }
 .lateral nav a .ic { width: 1.1rem; text-align: center; opacity: .75; }
@@ -252,7 +251,8 @@ pre.whats { white-space: pre-wrap; font-family: inherit; background: #eef6ef; bo
 .rel-cab { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 6px solid var(--petroleo); padding-bottom: 1rem; margin-bottom: 1.4rem; }
 .rel-cab h1 { font-size: 1.6rem; color: var(--noite); margin: .2rem 0; }
 .rel-cab p { margin: 0; color: var(--texto-2); }
-.rel-cab img { height: 48px; }
+.rel-cab { align-items: center; }
+.rel-cab img { width: 190px; height: auto; margin-left: 1.5rem; }
 .rel-igreja { font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--petroleo); }
 .kpis.rel { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .kpis.rel .kpi { box-shadow: none; background: var(--creme); border: 0; }
@@ -275,7 +275,7 @@ body.com-modal { overflow: hidden; }
 /* ---------- Login ---------- */
 .login { min-height: 100vh; display: grid; place-items: center; background: var(--noite); padding: 1rem; }
 .login-caixa { background: #fff; border-radius: 16px; padding: 2.4rem 2.2rem; width: min(400px, 100%); display: flex; flex-direction: column; gap: .6rem; border-top: 6px solid var(--verde-escuro); }
-.login-caixa img { height: 54px; align-self: flex-start; }
+.login-caixa img { width: 220px; height: auto; align-self: flex-start; margin-bottom: 1rem; }
 .login-caixa h1 { color: var(--noite); font-size: 1.5rem; margin-bottom: .8rem; }
 .login-caixa label { font-weight: 500; font-size: .9em; color: var(--profundo); }
 .login-caixa .btn { justify-content: center; padding: .65rem; margin-top: .4rem; }

@@ -125,7 +125,7 @@
     document.body.innerHTML = `
       <div class="app">
         <aside class="lateral">
-          <div class="marca"><img src="assets/logo.png" alt="" onerror="this.remove()"><div><strong>IPJC</strong><span>Comunicação</span></div></div>
+          <a class="marca" href="#painel"><img src="assets/logo-branco.svg" alt="Igreja Presbiteriana em Jardim Camburi"><span>Portal de Comunicação</span></a>
           <nav>${Object.entries(ROTAS).map(([k, r]) => `<a href="#${k}" data-rota="${k}"><span class="ic" aria-hidden="true">${r.ic}</span>${r.nome}</a>`).join('')}</nav>
           <div class="lateral-pe"><button class="link" data-acao="sair">Bloquear portal</button></div>
         </aside>
@@ -639,7 +639,7 @@
     const [pi, pf] = q === 0 ? tri(a - 1, 3) : tri(a, q - 1);
     return `<button class="link" data-acao="periodo" data-ini="${pi}" data-fim="${pf}">último trimestre</button> · <button class="link" data-acao="periodo" data-ini="${a}-01-01" data-fim="${a}-06-30">1º semestre</button> · <button class="link" data-acao="periodo" data-ini="${a}-01-01" data-fim="${a}-12-31">ano de ${a}</button> · <button class="link" data-acao="periodo" data-ini="${a - 1}-01-01" data-fim="${a - 1}-12-31">ano de ${a - 1}</button>`;
   }
-  const cabRel = (titulo, sub) => `<header class="rel-cab"><div><span class="rel-igreja">Igreja Presbiteriana em Jardim Camburi</span><h1>${esc(titulo)}</h1><p>${esc(sub)}</p></div><img src="assets/logo.png" alt="" onerror="this.remove()"></header>`;
+  const cabRel = (titulo, sub) => `<header class="rel-cab"><div><h1>${esc(titulo)}</h1><p>${esc(sub)}</p></div><img src="assets/logo.svg" alt="Igreja Presbiteriana em Jardim Camburi"></header>`;
   const editavel = (k, ph) => `<div class="editavel" contenteditable="true" data-rel="${esc(k)}" data-ph="${esc(ph)}">${esc(db.relNotas?.[k] || '')}</div>`;
   function relMensal(mes) {
     const posts = db.posts.filter((p) => (p.data || '').startsWith(mes) && p.status === 'Publicado');
@@ -930,8 +930,7 @@
   function telaLogin(erro = '') {
     document.body.innerHTML = `
       <div class="login"><form id="form-login" class="login-caixa">
-        <img src="assets/logo-branco.png" alt="" onerror="this.remove()">
-        <span class="rel-igreja">Igreja Presbiteriana em Jardim Camburi</span>
+        <img src="assets/logo.svg" alt="Igreja Presbiteriana em Jardim Camburi">
         <h1>Portal de Comunicação</h1>
         <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required autofocus>
         ${erro ? `<p class="erro-login">${esc(erro)}</p>` : ''}
