@@ -14,6 +14,33 @@ Portal pessoal para planejar e acompanhar as redes sociais da Igreja Presbiteria
 - **Relatórios**: relatório mensal de métricas e relatório para o Conselho, prontos para salvar em PDF ou copiar como texto.
 - **Checklists e marca**: revisor de legenda com as regras do manual (sem emojis, referência bíblica por extenso etc.), checklist antes de publicar e consulta rápida de cores e fontes.
 
+## Métricas do Meta: casamento automático
+
+Em **Métricas › Importar CSV**, envie o arquivo exportado do Meta Business Suite (Conteúdo › Exportar dados, um arquivo por rede ou os dois juntos). O portal liga cada linha ao post certo do calendário nesta ordem:
+1. pelo **link** do post (por isso vale colar o link no post assim que publicar);
+2. pelo **início da legenda**, com até 2 dias de diferença;
+3. pela **data**, quando há um único post daquela rede no dia.
+
+Antes de gravar, aparece uma prévia com o que casou e o que ficou sem par. Instagram e Facebook do mesmo post são somados, e o post passa para *Publicado*.
+
+## Sugestões e análise com o Claude
+
+Em **Métricas**, o card **Sugestões do portal** lê o mês e separa o que deu certo, o que pede atenção e o que vale testar (frequência, formatos, linhas editoriais, dia e horário, posts mais salvos e compartilhados, eventos sem divulgação, prazos estourados). **Usar como rascunho da análise** joga o texto nas suas anotações do mês.
+
+Para uma análise mais completa, use **Copiar dados para analisar com o Claude** e cole na conversa ao planejar o próximo editorial: o texto já leva as métricas, os posts, suas anotações e o contexto do mês seguinte (tema, datas, eventos e demandas abertas).
+
+## Usar no celular como aplicativo
+
+Abra o endereço do GitHub Pages (não funciona com o arquivo aberto do computador):
+- **Android (Chrome)**: menu ⋮ › **Instalar app** (ou *Adicionar à tela inicial*).
+- **iPhone (Safari)**: botão Compartilhar › **Adicionar à Tela de Início**.
+
+O portal abre em tela cheia, com a barra inferior Painel, Calendário, **+**, Demandas e Mais.
+
+## Demandas que não são post
+
+Além dos tipos digitais, há **Material impresso** (banner, faixa, cartaz, flyer), **Lembrança / brinde** e **Slides / telão**. Esses pedem tamanho, quantidade, material, local de uso, orçamento e fornecedor, e têm checklist de produção próprio (arquivo para gráfica, prova, retirada). Use **Marcar como entregue** ao concluir. Os prazos aparecem na camada *Prazos de demandas* do calendário e no relatório do Conselho, na seção *Peças e materiais entregues*.
+
 ## Como a senha protege os dados
 
 O repositório precisa ser **público** para o GitHub Pages funcionar no plano gratuito. Por isso os dados **não ficam em texto aberto**: o arquivo `data/db.enc.json` é criptografado (AES-256-GCM, com a chave derivada da sua senha por PBKDF2). Quem abrir o repositório vê o código do portal e um arquivo ilegível. Sem a senha não há como ler, nem mesmo para você: se esquecer a senha, os dados não podem ser recuperados.

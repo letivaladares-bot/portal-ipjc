@@ -1,0 +1,21 @@
+{
+  "name": "Portal de Comunicação IPJC",
+  "short_name": "IPJC Comunicação",
+  "description": "Planejamento de conteúdo, demandas e métricas das redes da Igreja Presbiteriana em Jardim Camburi.",
+  "lang": "pt-BR",
+  "start_url": "./index.html#painel",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F3240",
+  "theme_color": "#0F3240",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nova demanda", "url": "./index.html#demandas/nova", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Calendário", "url": "./index.html#calendario", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] }
+  ]
+}
